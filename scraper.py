@@ -63,7 +63,7 @@ def collect_borrowed_teachers(carts_data):
                             if period_re.match(lines[i].replace(' ', '')):
                                 if i + 1 < len(lines) and not period_re.match(lines[i + 1].replace(' ', '')):
                                     t_name = re.sub(r'^預約\s*', '', lines[i + 1]).strip()
-                                    if t_name:
+                                    if t_name and not re.search(r'第[一二三四五六七八1-8]節', t_name):
                                         teachers.add(t_name)
     return list(teachers)
 
@@ -121,13 +121,15 @@ def fetch_classtable_for_teachers(context, teacher_names):
                 target_weekno = w["weekno"]
                 break
 
+        dow_chars = ["一", "二", "三", "四", "五", "六", "日"]
+
         for t_name in teacher_names:
             code = teacher_code_map.get(t_name)
             if not code:
                 continue
 
-            # 關鍵修正：將 selArrange=L 改為 selArrange=R（由左至右正常排列）
-            url = f"{CLASSTABLE_BASE}down.asp?sqlstr={code}&type=teacher&class=week&weekno={target_weekno}&selArrange=R&selWindow=Left&yt={yt_val}"
+            # 改回原本能正常輸出資料的 selArrange=L
+            url = f"{CLASSTABLE_BASE}down.asp?sqlstr={code}&type=teacher&class=week&weekno={target_weekno}&selArrange=L&selWindow=Left&yt={yt_val}"
             page.goto(url, wait_until="domcontentloaded", timeout=15000)
             page.wait_for_timeout(900)
 
@@ -142,28 +144,32 @@ def fetch_classtable_for_teachers(context, teacher_names):
             t_soup = BeautifulSoup(tbl_html, "html.parser")
             parsed_grid = {}
 
-            # 找出最內層的主課表（不包含巢狀子 table 的表格）
-            candidate_tables = [t for t in t_soup.find_all("table") if len(t.find_all("table")) == 0]
-            if not candidate_tables:
-                candidate_tables = t_soup.find_all("table")
-
-            for table in candidate_tables:
+            for table in t_soup.find_all("table"):
                 rows = table.find_all("tr")
                 if len(rows) < 5:
                     continue
 
+                # 尋找包含「日期（如 115.12.16）」或「星期一～五」的那一列，精準對應每一欄的真實星期幾
+                col_to_dow = {}
                 header_row_idx = -1
-                day_col_map = {}
+
                 for r_idx, r in enumerate(rows):
                     cells_txt = [re.sub(r'\s+', '', c.get_text()) for c in r.find_all(["th", "td"])]
                     temp_map = {}
                     for c_idx, h_txt in enumerate(cells_txt):
-                        for d_char in ["一", "二", "三", "四", "五", "六", "日"]:
-                            if h_txt in [d_char, f"星期{d_char}", f"週{d_char}"]:
-                                temp_map[c_idx] = d_char
+                        # 優先比對民國日期，例如 115.12.16 -> 轉成西元 2026-12-16 算出真實星期幾
+                        dm = re.search(r'(\d{3})\.(\d{1,2})\.(\d{1,2})', h_txt)
+                        if dm:
+                            roc_y, m_val, d_val = int(dm.group(1)), int(dm.group(2)), int(dm.group(3))
+                            dt = datetime(roc_y + 1911, m_val, d_val)
+                            temp_map[c_idx] = dow_chars[dt.weekday()]
+                        else:
+                            for d_char in dow_chars:
+                                if h_txt in [d_char, f"星期{d_char}", f"週{d_char}"]:
+                                    temp_map[c_idx] = d_char
                     if len(temp_map) >= 5:
+                        col_to_dow = temp_map
                         header_row_idx = r_idx
-                        day_col_map = temp_map
                         break
 
                 if header_row_idx != -1:
@@ -172,11 +178,11 @@ def fetch_classtable_for_teachers(context, teacher_names):
                         if not cells:
                             continue
 
-                        # 從非星期欄位的儲存格中尋找節次名稱（不論節次欄在最左或最右都能精準抓到）
+                        # 從非星期欄位中找出節次名稱（例如 第 / 一 / 節 -> 第一節）
                         non_day_text = "".join(
-                            re.sub(r'\s+', '', cells[i])
+                            re.sub(r'[\s/]+', '', cells[i])
                             for i in range(len(cells))
-                            if i not in day_col_map
+                            if i not in col_to_dow
                         )
                         p_match = re.search(r'(晨間|早自習|午餐|午休|第[一二三四五六七八1-8]節)', non_day_text)
                         if p_match:
@@ -191,7 +197,7 @@ def fetch_classtable_for_teachers(context, teacher_names):
                                 ch = num_map.get(ch, ch)
                                 p_std = f"第{ch}節"
 
-                            for col_idx, d_char in day_col_map.items():
+                            for col_idx, d_char in col_to_dow.items():
                                 if col_idx < len(cells):
                                     course_info = re.sub(r'\s+', ' ', cells[col_idx]).strip()
                                     if course_info and course_info != "/":
