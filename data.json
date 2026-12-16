@@ -1,56 +1,11 @@
 {
-  "last_updated": "2026-12-16 11:33:31",
+  "last_updated": "2026-12-16 11:43:04",
   "login_status": "success",
   "ocr_log": [
-    "第1次:4BHL4V"
+    "第1次:z6ma4c"
   ],
   "error_message": "",
   "teacher_schedules": {
-    "陳虹吟": {
-      "code": "067",
-      "weekno": "16",
-      "schedule": {}
-    },
-    "陳詩縈": {
-      "code": "041",
-      "weekno": "16",
-      "schedule": {}
-    },
-    "陳令家": {
-      "code": "076",
-      "weekno": "16",
-      "schedule": {}
-    },
-    "郭東林": {
-      "code": "095",
-      "weekno": "16",
-      "schedule": {}
-    },
-    "徐家萱": {
-      "code": "075",
-      "weekno": "16",
-      "schedule": {}
-    },
-    "宋宛豫": {
-      "code": "081",
-      "weekno": "16",
-      "schedule": {}
-    },
-    "溫婷云": {
-      "code": "023",
-      "weekno": "16",
-      "schedule": {}
-    },
-    "葉紫緹": {
-      "code": "025",
-      "weekno": "16",
-      "schedule": {}
-    },
-    "陳思妏": {
-      "code": "072",
-      "weekno": "16",
-      "schedule": {}
-    },
     "施巧玲": {
       "code": "029",
       "weekno": "16",
@@ -61,8 +16,13 @@
       "weekno": "16",
       "schedule": {}
     },
-    "吳婷婷": {
-      "code": "092",
+    "徐家萱": {
+      "code": "075",
+      "weekno": "16",
+      "schedule": {}
+    },
+    "陳思妏": {
+      "code": "072",
       "weekno": "16",
       "schedule": {}
     },
@@ -71,8 +31,33 @@
       "weekno": "16",
       "schedule": {}
     },
+    "徐嘉鎂": {
+      "code": "032",
+      "weekno": "16",
+      "schedule": {}
+    },
     "劉周銘": {
       "code": "071",
+      "weekno": "16",
+      "schedule": {}
+    },
+    "葉紫緹": {
+      "code": "025",
+      "weekno": "16",
+      "schedule": {}
+    },
+    "溫婷云": {
+      "code": "023",
+      "weekno": "16",
+      "schedule": {}
+    },
+    "陳虹吟": {
+      "code": "067",
+      "weekno": "16",
+      "schedule": {}
+    },
+    "陳詩縈": {
+      "code": "041",
       "weekno": "16",
       "schedule": {}
     },
@@ -81,8 +66,23 @@
       "weekno": "16",
       "schedule": {}
     },
-    "徐嘉鎂": {
-      "code": "032",
+    "吳婷婷": {
+      "code": "092",
+      "weekno": "16",
+      "schedule": {}
+    },
+    "郭東林": {
+      "code": "095",
+      "weekno": "16",
+      "schedule": {}
+    },
+    "宋宛豫": {
+      "code": "081",
+      "weekno": "16",
+      "schedule": {}
+    },
+    "陳令家": {
+      "code": "076",
       "weekno": "16",
       "schedule": {}
     }
