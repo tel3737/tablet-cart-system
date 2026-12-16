@@ -67,64 +67,105 @@ def collect_borrowed_teachers(carts_data):
                                         teachers.add(t_name)
     return list(teachers)
 
+def expand_table_to_2d_grid(table):
+    """將包含 rowspan 與 colspan 的 HTML 表格精準展開為二維陣列，確保每一欄的 X 座標完全對齊"""
+    rows = table.find_all("tr")
+    grid = []
+    occupied = {}  # (r, c) -> cell_text
+
+    for r_idx, tr in enumerate(rows):
+        row_cells = []
+        c_idx = 0
+        cells = tr.find_all(["th", "td"])
+
+        for cell in cells:
+            while (r_idx, c_idx) in occupied:
+                row_cells.append(occupied[(r_idx, c_idx)])
+                c_idx += 1
+
+            txt = re.sub(r'\s+', ' ', cell.get_text(" / ", strip=True)).strip()
+            rowspan = int(cell.get("rowspan", 1) or 1)
+            colspan = int(cell.get("colspan", 1) or 1)
+
+            for dr in range(rowspan):
+                for dc in range(colspan):
+                    if dr == 0 and dc == 0:
+                        row_cells.append(txt)
+                    else:
+                        occupied[(r_idx + dr, c_idx + dc)] = ""
+            c_idx += colspan
+
+        while (r_idx, c_idx) in occupied:
+            row_cells.append(occupied[(r_idx, c_idx)])
+            c_idx += 1
+
+        if any(row_cells):
+            grid.append(row_cells)
+
+    return grid
+
 def parse_teacher_html_grid(tbl_html):
-    """恢復原本可成功抓到資料的表格走訪邏輯，並透過民國日期 (115.12.16) 鎖定每一欄對應的真實星期幾"""
+    """使用展開後的精準二維座標網格解析課表，徹底消除「上/午」「下/午」跨列合併造成的偏移"""
     soup = BeautifulSoup(tbl_html, "html.parser")
     dow_chars = ["一", "二", "三", "四", "五", "六", "日"]
     parsed_grid = {}
 
-    for table in soup.find_all("table"):
-        rows = table.find_all("tr")
-        if len(rows) < 5:
+    # 挑選最內層的課表（不包含子 table）
+    candidate_tables = [t for t in soup.find_all("table") if len(t.find_all("table")) == 0]
+    if not candidate_tables:
+        candidate_tables = soup.find_all("table")
+
+    for table in candidate_tables:
+        grid = expand_table_to_2d_grid(table)
+        if len(grid) < 5:
             continue
 
-        # 尋找包含「星期一～五」或「日期 115.12.xx」的標題列（使用預設 recursive=True）
+        # 1. 尋找星期標題列或民國日期列（如 115.12.16）
         header_row_idx = -1
         col_to_dow = {}
 
-        for r_idx, r in enumerate(rows):
-            cells_txt = [re.sub(r'\s+', '', c.get_text()) for c in r.find_all(["th", "td"])]
+        for r_idx, row in enumerate(grid):
             temp_map = {}
-            for c_idx, h_txt in enumerate(cells_txt):
-                # 1. 優先偵測民國日期（例如 115.12.16 -> 轉成西元算出真實星期幾）
-                dm = re.search(r'(\d{3})\.(\d{1,2})\.(\d{1,2})', h_txt)
+            for c_idx, cell_txt in enumerate(row):
+                clean_txt = re.sub(r'[\s/]+', '', cell_txt)
+                dm = re.search(r'(\d{3})\.(\d{1,2})\.(\d{1,2})', clean_txt)
                 if dm:
                     roc_y, m_val, d_val = int(dm.group(1)), int(dm.group(2)), int(dm.group(3))
                     dt = datetime(roc_y + 1911, m_val, d_val)
                     temp_map[c_idx] = dow_chars[dt.weekday()]
                 else:
                     for d_char in dow_chars:
-                        if (h_txt == d_char or f"星期{d_char}" in h_txt or f"週{d_char}" in h_txt) and len(h_txt) <= 5:
+                        if clean_txt in [d_char, f"星期{d_char}", f"週{d_char}"]:
                             temp_map[c_idx] = d_char
             if len(temp_map) >= 5:
                 header_row_idx = r_idx
                 col_to_dow = temp_map
                 break
 
+        # 若表頭下一列有民國日期（115.12.14 ~ 115.12.18），再以日期做二次校準
         if header_row_idx != -1:
-            # 檢查下一列是否為「日期列（例如 115.12.14 ~ 115.12.18）」，若是則用日期列重新校正每一欄的真實星期幾！
-            for check_idx in range(header_row_idx, min(header_row_idx + 3, len(rows))):
-                check_cells = [re.sub(r'\s+', '', c.get_text()) for c in rows[check_idx].find_all(["th", "td"])]
+            for check_idx in range(header_row_idx, min(header_row_idx + 3, len(grid))):
                 date_map = {}
-                for c_idx, txt in enumerate(check_cells):
-                    dm = re.search(r'(\d{3})\.(\d{1,2})\.(\d{1,2})', txt)
+                for c_idx, cell_txt in enumerate(grid[check_idx]):
+                    clean_txt = re.sub(r'[\s/]+', '', cell_txt)
+                    dm = re.search(r'(\d{3})\.(\d{1,2})\.(\d{1,2})', clean_txt)
                     if dm:
                         roc_y, m_val, d_val = int(dm.group(1)), int(dm.group(2)), int(dm.group(3))
                         dt = datetime(roc_y + 1911, m_val, d_val)
                         date_map[c_idx] = dow_chars[dt.weekday()]
                 if len(date_map) >= 3:
-                    # 根據已知的日期欄位推算其餘相鄰欄位的星期幾（由右至左：索引越大越早，索引越小越晚）
                     col_to_dow = date_map
                     break
 
-            for r in rows[header_row_idx + 1:]:
-                cells = [c.get_text(" / ", strip=True) for c in r.find_all(["th", "td"])]
-                if not cells:
-                    continue
-
-                # 尋找該列的節次名稱（不論出現在左欄或右欄）
-                full_row_clean = re.sub(r'[\s/]+', '', "".join(cells))
-                p_match = re.search(r'(晨間|早自習|午餐|午休|第[一二三四五六七八1-8]節)', full_row_clean)
+            # 2. 逐列讀取節次與對應星期欄位的課程
+            for r_idx in range(header_row_idx + 1, len(grid)):
+                row = grid[r_idx]
+                non_day_str = "".join(
+                    re.sub(r'[\s/]+', '', row[c])
+                    for c in range(len(row))
+                    if c not in col_to_dow
+                )
+                p_match = re.search(r'(晨間|早自習|午餐|午休|第[一二三四五六七八1-8]節)', non_day_str)
                 if p_match:
                     raw_p = p_match.group(1)
                     num_map = {'1':'一','2':'二','3':'三','4':'四','5':'五','6':'六','7':'七','8':'八'}
@@ -137,13 +178,13 @@ def parse_teacher_html_grid(tbl_html):
                         ch = num_map.get(ch, ch)
                         p_std = f"第{ch}節"
 
-                    for col_idx, d_char in col_to_dow.items():
-                        if col_idx < len(cells):
-                            course_info = re.sub(r'\s+', ' ', cells[col_idx]).strip()
-                            # 過濾掉日期、節次標題與時間區間
+                    for c_idx, d_char in col_to_dow.items():
+                        if c_idx < len(row):
+                            course_info = row[c_idx].strip()
                             if (course_info and course_info != "/" and
                                 not re.search(r'\d{3}\.\d{1,2}\.\d{1,2}', course_info) and
                                 not re.search(r'^第\s*/\s*[一二三四五六七八九]\s*/\s*節$', course_info) and
+                                course_info not in ["上 / 午", "下 / 午", "早 / 自 / 習"] and
                                 "︴" not in course_info):
                                 parsed_grid.setdefault(d_char, {})[p_std] = course_info
             if parsed_grid:
