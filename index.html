@@ -6,7 +6,7 @@
   <title>QPJH // 平板車戰情調度中心</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700&family=Orbitron:wght@600;800&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&family=Orbitron:wght@600;800&display=swap" rel="stylesheet">
   <style>
     :root {
       --bg-deep: #050b14;
@@ -225,8 +225,9 @@
     }
 
     .stats-readout {
-      font-family: "Orbitron", "Noto Sans TC", sans-serif;
+      font-family: "Noto Sans TC", sans-serif;
       font-size: 13px;
+      font-weight: 700;
       color: var(--cyan);
       background: rgba(0, 240, 255, 0.06);
       border: 1px solid rgba(0, 240, 255, 0.2);
@@ -257,7 +258,7 @@
       padding: 6px 5px;
       text-align: center;
       vertical-align: middle;
-      height: 62px;
+      height: 76px;
     }
 
     /* 上方表頭：平板車編號 */
@@ -313,7 +314,7 @@
     .slot-empty {
       display: block;
       width: 100%;
-      height: 48px;
+      height: 62px;
       border-radius: 8px;
       background: rgba(0, 255, 157, 0.02);
       border: 1px dashed rgba(0, 240, 255, 0.1);
@@ -325,7 +326,7 @@
       border-color: rgba(0, 255, 157, 0.25);
     }
 
-    /* 儲存格狀態：已預約卡片（班級放大 + 課程 + 教師） */
+    /* 儲存格狀態：已預約卡片（三層直向獨立排列） */
     .booking-card {
       display: flex;
       flex-direction: column;
@@ -333,8 +334,8 @@
       justify-content: center;
       gap: 3px;
       width: 100%;
-      min-height: 48px;
-      padding: 5px 6px;
+      min-height: 62px;
+      padding: 6px 6px;
       border-radius: 8px;
       background: var(--rose-bg);
       border: 1px solid var(--rose-border);
@@ -342,31 +343,29 @@
       transition: transform 0.15s;
     }
 
-    .booking-top {
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      gap: 5px;
-      width: 100%;
-    }
-
-    /* 放大呈現的班級徽章 */
+    /* 班級代號：正體字體、獨立一行 */
     .class-badge {
-      font-family: "Orbitron", sans-serif;
-      font-size: 14px;
-      font-weight: 800;
+      display: block;
+      width: 85%;
+      font-family: "Noto Sans TC", "Microsoft JhengHei", sans-serif;
+      font-style: normal;
+      font-size: 15px;
+      font-weight: 900;
+      line-height: 1.25;
       color: #050b14;
       background: var(--cyan);
       padding: 1px 6px;
-      border-radius: 5px;
-      letter-spacing: 0.5px;
+      border-radius: 4px;
+      letter-spacing: 1px;
       box-shadow: 0 0 8px rgba(0, 240, 255, 0.45);
-      flex-shrink: 0;
     }
 
     .course-name {
+      display: block;
+      width: 100%;
       font-size: 12px;
       font-weight: 700;
+      line-height: 1.25;
       color: #fbcfe8;
       overflow: hidden;
       text-overflow: ellipsis;
@@ -374,8 +373,11 @@
     }
 
     .teacher-name {
+      display: block;
+      width: 100%;
       font-size: 13px;
       font-weight: 700;
+      line-height: 1.25;
       color: #ffffff;
       letter-spacing: 0.5px;
     }
@@ -644,7 +646,6 @@
       const selectedDate = document.getElementById('date-select').value;
       const keyword = document.getElementById('teacher-search').value.trim();
 
-      // 上方表頭：左側節次 + 7台平板車 + 右側節次
       const thead = document.getElementById('matrix-head');
       thead.innerHTML = `
         <tr>
@@ -675,11 +676,9 @@
               return `
                 <td>
                   <div class="booking-card ${isMatch ? 'booking-highlight' : ''}" title="${classCode} ${courseName} - ${teacher}">
-                    <div class="booking-top">
-                      ${classCode ? `<span class="class-badge">${classCode}</span>` : ''}
-                      ${courseName ? `<span class="course-name">${courseName}</span>` : ''}
-                    </div>
-                    <div class="teacher-name">${teacher}</div>
+                    ${classCode ? `<span class="class-badge">${classCode}</span>` : ''}
+                    ${courseName ? `<span class="course-name">${courseName}</span>` : ''}
+                    <span class="teacher-name">${teacher}</span>
                   </div>
                 </td>
               `;
@@ -687,7 +686,7 @@
               return `
                 <td>
                   <div class="booking-card ${isMatch ? 'booking-highlight' : ''}">
-                    <div class="teacher-name">${teacher}</div>
+                    <span class="teacher-name">${teacher}</span>
                   </div>
                 </td>
               `;
