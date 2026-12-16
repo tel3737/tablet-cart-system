@@ -557,33 +557,40 @@
     }
 
     // 全面拆解班級代號（3位數字）與純淨課程名稱（移除括號與兼代輔註記）
-    function getTeacherCourseInfo(teacherName, dateLabel, periodName) {
+function getTeacherCourseInfo(teacherName, dateLabel, periodName) {
       if (!rawJson || !rawJson.teacher_schedules) return null;
       const tData = rawJson.teacher_schedules[teacherName];
-      if (!tData || !tData.schedule) return null;
+      if (!tData) return null;
 
-      const dowMatch = dateLabel.match(/\(([一二三四五六日])\)/);
-      if (!dowMatch) return null;
-      const targetDow = dowMatch[1];
+      let rawCourse = "";
 
-      const dayObj = tData.schedule[targetDow];
-      if (!dayObj || !dayObj[periodName]) return null;
+      // 1. 優先依具體日期（例如 "12/21 (一)" -> "12/21"）精準查詢該週課表
+      const mdMatch = dateLabel.match(/^(\d{1,2}\/\d{1,2})/);
+      if (mdMatch && tData.by_date && tData.by_date[mdMatch[1]]) {
+        rawCourse = tData.by_date[mdMatch[1]][periodName] || "";
+      }
 
-      const rawCourse = dayObj[periodName];
-      if (/^第\s*\/\s*[一二三四五六七八九]\s*\/\s*節$/.test(rawCourse) ||
+      // 2. 備援：若無具體日期索引則依星期幾查詢
+      if (!rawCourse && tData.schedule) {
+        const dowMatch = dateLabel.match(/\(([一二三四五六日])\)/);
+        if (dowMatch && tData.schedule[dowMatch[1]]) {
+          rawCourse = tData.schedule[dowMatch[1]][periodName] || "";
+        }
+      }
+
+      if (!rawCourse ||
+          /^第\s*\/\s*[一二三四五六七八九]\s*\/\s*節$/.test(rawCourse) ||
           /^\d{3}\.\d{1,2}\.\d{1,2}$/.test(rawCourse) ||
           rawCourse.includes("︴")) {
         return null;
       }
 
-      // 1. 直接從整串課表文字中提取 3 位數字班級代號（如 701, 805, 912）
       let classCode = "";
       const numMatch = rawCourse.match(/(?:^|[^\d])(\d{3})(?:[^\d]|$)/);
       if (numMatch) {
         classCode = numMatch[1];
       }
 
-      // 2. 將原始字串依 "/" 切開，過濾掉純括號註記、純數字班級後取得課程名稱
       const parts = rawCourse
         .split('/')
         .map(s => s.trim())
@@ -596,7 +603,6 @@
         .replace(/\s*(兼|代|輔)\d*\s*/g, '')
         .trim();
 
-      // 若沒有 3 位數字但有第二段（如「直播共學」），作為班級/地點顯示
       if (!classCode && parts.length > 1) {
         classCode = parts[1].replace(/[\(（][^\)）]*[\)）]/g, '').trim();
       }
