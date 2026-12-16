@@ -248,12 +248,12 @@
     table {
       width: 100%;
       border-collapse: collapse;
-      min-width: 960px;
+      min-width: 900px;
     }
 
     th, td {
       border: 1px solid rgba(0, 240, 255, 0.12);
-      padding: 10px 6px;
+      padding: 9px 6px;
       text-align: center;
       vertical-align: middle;
     }
@@ -264,26 +264,18 @@
       color: var(--cyan);
       font-weight: 700;
       font-size: 14px;
-      padding: 14px 6px;
+      padding: 13px 6px;
       letter-spacing: 0.5px;
       border-bottom: 2px solid rgba(0, 240, 255, 0.35);
+      white-space: nowrap;
     }
 
-    thead th .cart-sub {
-      display: block;
-      font-family: "Orbitron", sans-serif;
-      font-size: 10px;
-      color: #64748b;
-      margin-top: 3px;
-      font-weight: 600;
-    }
-
-    /* 左側固定欄：時間 / 節次 */
+    /* 左側固定欄：節次 */
     th.time-corner, td.time-col {
       position: sticky;
       left: 0;
       z-index: 2;
-      min-width: 115px;
+      min-width: 95px;
       background: #09152b;
       border-right: 2px solid rgba(0, 240, 255, 0.3);
     }
@@ -292,15 +284,7 @@
       font-weight: 700;
       color: #ffffff;
       font-size: 14px;
-    }
-
-    td.time-col .time-hint {
-      display: block;
-      font-family: "Orbitron", sans-serif;
-      font-size: 11px;
-      color: #64748b;
-      font-weight: 400;
-      margin-top: 2px;
+      letter-spacing: 1px;
     }
 
     /* 非正式節次（晨間、午餐、午休）微調底色區隔 */
@@ -333,7 +317,7 @@
     /* 儲存格狀態：已預約 */
     .status-busy {
       display: inline-block;
-      padding: 5px 10px;
+      padding: 4px 10px;
       border-radius: 6px;
       font-size: 14px;
       font-weight: 700;
@@ -402,19 +386,19 @@
     let structuredData = {};
     let allDates = [];
 
-    // 完整 11 個全天候時段設定（含晨間、午餐、午休）
+    // 完整 11 個全天候時段設定（含晨間、午餐、午休，不顯示時間）
     const TIME_SLOTS = [
-      { name: "晨間",   time: "07:30 - 08:15", isBreak: true },
-      { name: "第一節", time: "08:25 - 09:10", isBreak: false },
-      { name: "第二節", time: "09:20 - 10:05", isBreak: false },
-      { name: "第三節", time: "10:15 - 11:00", isBreak: false },
-      { name: "第四節", time: "11:10 - 11:55", isBreak: false },
-      { name: "午餐",   time: "11:55 - 12:30", isBreak: true },
-      { name: "午休",   time: "12:30 - 13:10", isBreak: true },
-      { name: "第五節", time: "13:15 - 14:00", isBreak: false },
-      { name: "第六節", time: "14:10 - 14:55", isBreak: false },
-      { name: "第七節", time: "15:05 - 15:50", isBreak: false },
-      { name: "第八節", time: "16:00 - 16:45", isBreak: false }
+      { name: "晨間",   isBreak: true },
+      { name: "第一節", isBreak: false },
+      { name: "第二節", isBreak: false },
+      { name: "第三節", isBreak: false },
+      { name: "第四節", isBreak: false },
+      { name: "午餐",   isBreak: true },
+      { name: "午休",   isBreak: true },
+      { name: "第五節", isBreak: false },
+      { name: "第六節", isBreak: false },
+      { name: "第七節", isBreak: false },
+      { name: "第八節", isBreak: false }
     ];
 
     async function loadData() {
@@ -485,7 +469,6 @@
       });
     }
 
-    // 相容各種節次與「晨間、午餐、午休」名稱
     function normalizePeriod(raw) {
       const s = raw.replace(/\s+/g, '');
       if (s.includes('晨') || s.includes('早')) return '晨間';
@@ -506,14 +489,13 @@
       structuredData[dateStr][period][cartId] = teacher;
     }
 
-    // 精簡車號標題，讓上方橫排更俐落
-    function formatCartHeader(fullName, cartId) {
-      const shortName = fullName
-        .replace('平板 iPad - ', 'iPad ')
-        .replace('平板 iPad ', 'iPad ')
-        .replace('平板 Surface - ', 'Surface ')
-        .replace('平板 Surface  - ', 'Surface ');
-      return `${shortName}<span class="cart-sub">UNIT-${cartId}</span>`;
+    // 精簡車號標題（移除 UNIT 編號，並將「平板 iPad 借用8台 -1」簡寫為「iPad 8台-1」）
+    function formatCartHeader(fullName) {
+      return fullName
+        .replace(/平板\s*iPad\s*借用8台\s*-\s*/gi, 'iPad 8台-')
+        .replace(/平板\s*iPad\s*-\s*/gi, 'iPad ')
+        .replace(/平板\s*Surface\s*-\s*/gi, 'Surface ')
+        .trim();
     }
 
     function initDateDropdown() {
@@ -554,16 +536,16 @@
       const keyword = document.getElementById('teacher-search').value.trim();
       const carts = rawJson.carts;
 
-      // 1. 建立上方表頭：左上角為「時段 / 時間」，右側橫排為 9 台平板車
+      // 1. 建立上方表頭
       const thead = document.getElementById('matrix-head');
       thead.innerHTML = `
         <tr>
-          <th class="time-corner">時段 / 時間</th>
-          ${carts.map(c => `<th>${formatCartHeader(c.cart_name, c.cart_id)}</th>`).join('')}
+          <th class="time-corner">節次</th>
+          ${carts.map(c => `<th>${formatCartHeader(c.cart_name)}</th>`).join('')}
         </tr>
       `;
 
-      // 2. 建立左側直排：晨間 ~ 第八節（共 11 個時段）
+      // 2. 建立左側直排：晨間 ~ 第八節
       const tbody = document.getElementById('matrix-body');
       const dayBookings = structuredData[selectedDate] || {};
       let bookedSlots = 0;
@@ -584,10 +566,7 @@
 
         return `
           <tr class="${slot.isBreak ? 'break-row' : ''}">
-            <td class="time-col">
-              ${slot.name}
-              <span class="time-hint">${slot.time}</span>
-            </td>
+            <td class="time-col">${slot.name}</td>
             ${rowCells}
           </tr>
         `;
