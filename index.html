@@ -3,218 +3,429 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>青埔國中 - 平板車單日借用總覽系統</title>
+  <title>QPJH // 平板車戰情調度中心</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700&family=Orbitron:wght@600;800&display=swap" rel="stylesheet">
   <style>
     :root {
-      --primary: #1e3a8a;
-      --accent: #2563eb;
-      --free-bg: #ecfdf5;
-      --free-text: #047857;
-      --free-border: #a7f3d0;
-      --busy-bg: #fef2f2;
-      --busy-text: #b91c1c;
-      --busy-border: #fecaca;
+      --bg-deep: #050b14;
+      --bg-panel: rgba(13, 25, 48, 0.78);
+      --border-glow: rgba(0, 240, 255, 0.28);
+      --cyan: #00f0ff;
+      --cyan-dim: rgba(0, 240, 255, 0.12);
+      --green-neon: #00ff9d;
+      --green-bg: rgba(0, 255, 157, 0.08);
+      --green-border: rgba(0, 255, 157, 0.35);
+      --rose-neon: #ff3b7f;
+      --rose-bg: rgba(255, 59, 127, 0.14);
+      --rose-border: rgba(255, 59, 127, 0.45);
+      --amber-neon: #ffd000;
+      --text-main: #e2e8f0;
+      --text-muted: #7dd3fc;
     }
+
+    * {
+      box-sizing: border-box;
+    }
+
     body {
-      font-family: "Microsoft JhengHei", -apple-system, BlinkMacSystemFont, sans-serif;
-      max-width: 1200px;
-      margin: 20px auto;
-      padding: 0 15px;
-      background: #f1f5f9;
-      color: #1e293b;
+      margin: 0;
+      padding: 20px 16px 40px;
+      font-family: "Noto Sans TC", "Microsoft JhengHei", sans-serif;
+      background-color: var(--bg-deep);
+      background-image: 
+        radial-gradient(circle at 15% 15%, rgba(0, 240, 255, 0.09) 0%, transparent 40%),
+        radial-gradient(circle at 85% 85%, rgba(124, 58, 237, 0.12) 0%, transparent 45%),
+        linear-gradient(rgba(0, 240, 255, 0.03) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(0, 240, 255, 0.03) 1px, transparent 1px);
+      background-size: 100% 100%, 100% 100%, 36px 36px, 36px 36px;
+      color: var(--text-main);
+      min-height: 100vh;
     }
-    .top-bar {
-      background: white;
+
+    .container {
+      max-width: 1400px;
+      margin: 0 auto;
+    }
+
+    /* 頂部指揮中心 HUD 面板 */
+    .hud-header {
+      background: var(--bg-panel);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid var(--border-glow);
+      box-shadow: 0 0 25px rgba(0, 240, 255, 0.08), inset 0 0 15px rgba(0, 240, 255, 0.04);
+      border-radius: 16px;
       padding: 20px 24px;
-      border-radius: 12px;
-      box-shadow: 0 2px 10px rgba(0,0,0,0.06);
-      margin-bottom: 20px;
+      margin-bottom: 18px;
       display: flex;
       flex-wrap: wrap;
       justify-content: space-between;
       align-items: center;
-      gap: 15px;
+      gap: 16px;
+      position: relative;
+      overflow: hidden;
     }
-    h1 {
-      margin: 0 0 6px 0;
+
+    .hud-header::before {
+      content: "";
+      position: absolute;
+      top: 0; left: 0; right: 0;
+      height: 2px;
+      background: linear-gradient(90deg, transparent, var(--cyan), #7c3aed, transparent);
+    }
+
+    .brand-area h1 {
+      margin: 0;
       font-size: 22px;
-      color: var(--primary);
+      font-weight: 700;
+      letter-spacing: 1.5px;
+      color: #ffffff;
+      text-shadow: 0 0 12px rgba(0, 240, 255, 0.5);
+      display: flex;
+      align-items: center;
+      gap: 10px;
     }
-    .meta-info {
+
+    .brand-tag {
+      font-family: "Orbitron", sans-serif;
+      font-size: 11px;
+      padding: 3px 8px;
+      border-radius: 4px;
+      background: var(--cyan-dim);
+      border: 1px solid var(--cyan);
+      color: var(--cyan);
+      letter-spacing: 1px;
+    }
+
+    .status-line {
+      margin-top: 8px;
       font-size: 13px;
-      color: #64748b;
+      color: #94a3b8;
+      display: flex;
+      align-items: center;
+      gap: 8px;
     }
+
+    .pulse-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--green-neon);
+      box-shadow: 0 0 8px var(--green-neon);
+      animation: pulse 2s infinite;
+    }
+
+    @keyframes pulse {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.4; transform: scale(0.85); }
+    }
+
+    /* 控制列 */
     .controls {
       display: flex;
       flex-wrap: wrap;
       align-items: center;
-      gap: 8px;
+      gap: 10px;
     }
-    select, input, button {
-      padding: 8px 12px;
+
+    .hud-input, .hud-select {
+      background: rgba(6, 15, 30, 0.85);
+      border: 1px solid rgba(0, 240, 255, 0.35);
+      color: #ffffff;
+      padding: 9px 14px;
       border-radius: 8px;
-      border: 1px solid #cbd5e1;
-      font-size: 15px;
+      font-size: 14px;
       font-family: inherit;
+      outline: none;
+      transition: all 0.2s;
     }
-    select {
-      font-weight: bold;
-      color: var(--primary);
-      background: #f8fafc;
+
+    .hud-select {
+      font-weight: 700;
+      color: var(--cyan);
       cursor: pointer;
     }
-    button {
-      background: var(--accent);
-      color: white;
-      border: none;
+
+    .hud-input:focus, .hud-select:focus {
+      border-color: var(--cyan);
+      box-shadow: 0 0 12px rgba(0, 240, 255, 0.3);
+    }
+
+    .hud-btn {
+      background: linear-gradient(135deg, rgba(0, 240, 255, 0.18), rgba(37, 99, 235, 0.3));
+      border: 1px solid var(--cyan);
+      color: #ffffff;
+      padding: 9px 14px;
+      border-radius: 8px;
+      font-size: 14px;
+      font-weight: 600;
       cursor: pointer;
-      font-weight: 500;
-      transition: background 0.15s;
+      transition: all 0.2s;
+      letter-spacing: 0.5px;
     }
-    button:hover { background: #1d4ed8; }
-    button.nav-btn {
-      background: #e2e8f0;
-      color: #334155;
-      padding: 8px 12px;
+
+    .hud-btn:hover {
+      background: var(--cyan);
+      color: #050b14;
+      box-shadow: 0 0 15px rgba(0, 240, 255, 0.6);
     }
-    button.nav-btn:hover { background: #cbd5e1; }
-    .legend {
+
+    .hud-btn.nav {
+      padding: 9px 12px;
+      background: rgba(15, 30, 58, 0.8);
+      border-color: rgba(125, 211, 252, 0.3);
+      color: var(--text-muted);
+    }
+
+    .hud-btn.nav:hover {
+      border-color: var(--cyan);
+      color: #050b14;
+    }
+
+    /* 數據儀表列 */
+    .telemetry-bar {
       display: flex;
       flex-wrap: wrap;
       justify-content: space-between;
-      gap: 16px;
-      font-size: 13px;
-      margin-bottom: 12px;
       align-items: center;
+      gap: 12px;
+      margin-bottom: 14px;
+      padding: 0 4px;
     }
-    .badge {
-      display: inline-block;
-      padding: 3px 10px;
-      border-radius: 6px;
-      font-weight: bold;
+
+    .legend-group {
+      display: flex;
+      align-items: center;
+      gap: 14px;
       font-size: 13px;
-      margin-right: 6px;
     }
-    .badge-free { background: var(--free-bg); color: var(--free-text); border: 1px solid var(--free-border); }
-    .badge-busy { background: var(--busy-bg); color: var(--busy-text); border: 1px solid var(--busy-border); }
-    .table-wrapper {
-      background: white;
-      border-radius: 12px;
-      box-shadow: 0 2px 10px rgba(0,0,0,0.06);
+
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 12px;
+      border-radius: 20px;
+      font-size: 12px;
+      font-weight: 600;
+    }
+
+    .pill-free {
+      background: var(--green-bg);
+      color: var(--green-neon);
+      border: 1px solid var(--green-border);
+    }
+
+    .pill-busy {
+      background: var(--rose-bg);
+      color: #ff80ab;
+      border: 1px solid var(--rose-border);
+    }
+
+    .stats-readout {
+      font-family: "Orbitron", "Noto Sans TC", sans-serif;
+      font-size: 13px;
+      color: var(--cyan);
+      background: rgba(0, 240, 255, 0.06);
+      border: 1px solid rgba(0, 240, 255, 0.2);
+      padding: 6px 14px;
+      border-radius: 8px;
+    }
+
+    /* 戰情矩陣表格容器 */
+    .matrix-frame {
+      background: var(--bg-panel);
+      backdrop-filter: blur(14px);
+      border: 1px solid var(--border-glow);
+      border-radius: 16px;
+      box-shadow: 0 8px 32px rgba(0, 0, 0, 0.45);
       overflow-x: auto;
-      padding: 16px;
+      padding: 2px;
     }
+
     table {
       width: 100%;
       border-collapse: collapse;
-      min-width: 850px;
+      min-width: 960px;
     }
+
     th, td {
-      border: 1px solid #e2e8f0;
-      padding: 11px 8px;
+      border: 1px solid rgba(0, 240, 255, 0.12);
+      padding: 10px 6px;
       text-align: center;
       vertical-align: middle;
     }
-    th {
-      background: #1e293b;
-      color: white;
-      font-weight: bold;
+
+    /* 上方表頭：平板車編號 */
+    thead th {
+      background: linear-gradient(180deg, rgba(15, 35, 68, 0.95), rgba(9, 20, 42, 0.98));
+      color: var(--cyan);
+      font-weight: 700;
       font-size: 14px;
-      white-space: nowrap;
+      padding: 14px 6px;
+      letter-spacing: 0.5px;
+      border-bottom: 2px solid rgba(0, 240, 255, 0.35);
     }
-    th.cart-col {
-      text-align: left;
-      padding-left: 14px;
-      min-width: 185px;
+
+    thead th .cart-sub {
+      display: block;
+      font-family: "Orbitron", sans-serif;
+      font-size: 10px;
+      color: #64748b;
+      margin-top: 3px;
+      font-weight: 600;
+    }
+
+    /* 左側固定欄：時間 / 節次 */
+    th.time-corner, td.time-col {
       position: sticky;
       left: 0;
       z-index: 2;
-      background: #1e293b;
+      min-width: 115px;
+      background: #09152b;
+      border-right: 2px solid rgba(0, 240, 255, 0.3);
     }
-    td.cart-name {
-      text-align: left;
-      padding-left: 14px;
-      font-weight: bold;
-      color: #0f172a;
-      background: #f8fafc;
-      position: sticky;
-      left: 0;
-      z-index: 1;
-      white-space: nowrap;
-    }
-    .cell-free {
-      background: var(--free-bg);
-      color: var(--free-text);
-      font-size: 13px;
-    }
-    .cell-busy {
-      background: var(--busy-bg);
-      color: var(--busy-text);
-      font-weight: bold;
+
+    td.time-col {
+      font-weight: 700;
+      color: #ffffff;
       font-size: 14px;
     }
-    .cell-highlight {
-      outline: 3px solid #eab308;
-      background: #fef9c3 !important;
-      color: #854d0e !important;
+
+    td.time-col .time-hint {
+      display: block;
+      font-family: "Orbitron", sans-serif;
+      font-size: 11px;
+      color: #64748b;
+      font-weight: 400;
+      margin-top: 2px;
     }
-    .summary-bar {
-      margin-top: 14px;
+
+    /* 非正式節次（晨間、午餐、午休）微調底色區隔 */
+    tr.break-row td {
+      background-color: rgba(15, 23, 42, 0.65);
+    }
+    tr.break-row td.time-col {
+      background-color: #0c1b36;
+      color: #38bdf8;
+    }
+
+    /* 儲存格狀態：可借用 */
+    .status-free {
+      display: inline-block;
+      padding: 4px 10px;
+      border-radius: 6px;
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--green-neon);
+      background: var(--green-bg);
+      border: 1px solid rgba(0, 255, 157, 0.22);
+      transition: all 0.15s;
+    }
+
+    td:hover .status-free {
+      background: rgba(0, 255, 157, 0.18);
+      box-shadow: 0 0 10px rgba(0, 255, 157, 0.25);
+    }
+
+    /* 儲存格狀態：已預約 */
+    .status-busy {
+      display: inline-block;
+      padding: 5px 10px;
+      border-radius: 6px;
       font-size: 14px;
-      color: #475569;
-      text-align: right;
+      font-weight: 700;
+      color: #ffe4e6;
+      background: var(--rose-bg);
+      border: 1px solid var(--rose-border);
+      box-shadow: 0 0 10px rgba(255, 59, 127, 0.18);
+      letter-spacing: 0.5px;
+    }
+
+    /* 搜尋高亮效果 */
+    .status-highlight {
+      background: rgba(255, 208, 0, 0.25) !important;
+      border: 1px solid var(--amber-neon) !important;
+      color: var(--amber-neon) !important;
+      box-shadow: 0 0 16px rgba(255, 208, 0, 0.6) !important;
+      transform: scale(1.06);
     }
   </style>
 </head>
 <body>
 
-  <div class="top-bar">
-    <div>
-      <h1>📱 青埔國中 平板車單日借用總覽</h1>
-      <div class="meta-info" id="sync-status">正在載入最新資料...</div>
+  <div class="container">
+    <div class="hud-header">
+      <div class="brand-area">
+        <h1>
+          <span>青埔國中 平板車調度戰情系統</span>
+          <span class="brand-tag">SYS // ONLINE</span>
+        </h1>
+        <div class="status-line">
+          <span class="pulse-dot" id="status-dot"></span>
+          <span id="sync-status">正在建立資料連線...</span>
+        </div>
+      </div>
+
+      <div class="controls">
+        <button class="hud-btn nav" onclick="shiftDate(-1)" title="前一天">◀ 前一日</button>
+        <select id="date-select" class="hud-select" onchange="renderMatrix()"></select>
+        <button class="hud-btn nav" onclick="shiftDate(1)" title="後一天">後一日 ▶</button>
+        <input type="text" id="teacher-search" class="hud-input" placeholder="🔍 搜尋教師姓名..." oninput="renderMatrix()" style="width: 155px;">
+        <button class="hud-btn" onclick="loadData()">⚡ 同步刷新</button>
+      </div>
     </div>
 
-    <div class="controls">
-      <button class="nav-btn" onclick="shiftDate(-1)" title="前一天">◀ 前一日</button>
-      <select id="date-select" onchange="renderMatrix()"></select>
-      <button class="nav-btn" onclick="shiftDate(1)" title="後一天">後一日 ▶</button>
-      <input type="text" id="teacher-search" placeholder="搜尋教師姓名..." oninput="renderMatrix()" style="width: 145px;">
-      <button onclick="loadData()">🔄 立即更新</button>
+    <div class="telemetry-bar">
+      <div class="legend-group">
+        <span class="pill pill-free">● 可借用（待命）</span>
+        <span class="pill pill-busy">■ 已預約（出勤中）</span>
+      </div>
+      <div class="stats-readout" id="daily-summary">DATA STANDBY...</div>
     </div>
-  </div>
 
-  <div class="legend">
-    <div>
-      <span class="badge badge-free">可借用（空車）</span>
-      <span class="badge badge-busy">已預約（顯示借用教師）</span>
+    <div class="matrix-frame">
+      <table id="matrix-table">
+        <thead id="matrix-head"></thead>
+        <tbody id="matrix-body">
+          <tr><td style="padding: 30px; color: #7dd3fc;">正在載入戰情矩陣資料...</td></tr>
+        </tbody>
+      </table>
     </div>
-    <div id="daily-summary" style="font-weight: bold; color: #1e3a8a;"></div>
-  </div>
-
-  <div class="table-wrapper">
-    <table id="matrix-table">
-      <thead id="matrix-head"></thead>
-      <tbody id="matrix-body">
-        <tr><td>資料讀取中，請稍候...</td></tr>
-      </tbody>
-    </table>
   </div>
 
   <script>
     let rawJson = null;
-    // structuredData[dateStr][cartId][periodStr] = "教師姓名"
+    // structuredData[dateStr][periodStr][cartId] = "教師姓名"
     let structuredData = {};
     let allDates = [];
-    const STANDARD_PERIODS = ["早自習", "第一節", "第二節", "第三節", "第四節", "午休", "第五節", "第六節", "第七節", "第八節"];
-    let displayPeriods = ["第一節", "第二節", "第三節", "第四節", "第五節", "第六節", "第七節", "第八節"];
+
+    // 完整 11 個全天候時段設定（含晨間、午餐、午休）
+    const TIME_SLOTS = [
+      { name: "晨間",   time: "07:30 - 08:15", isBreak: true },
+      { name: "第一節", time: "08:25 - 09:10", isBreak: false },
+      { name: "第二節", time: "09:20 - 10:05", isBreak: false },
+      { name: "第三節", time: "10:15 - 11:00", isBreak: false },
+      { name: "第四節", time: "11:10 - 11:55", isBreak: false },
+      { name: "午餐",   time: "11:55 - 12:30", isBreak: true },
+      { name: "午休",   time: "12:30 - 13:10", isBreak: true },
+      { name: "第五節", time: "13:15 - 14:00", isBreak: false },
+      { name: "第六節", time: "14:10 - 14:55", isBreak: false },
+      { name: "第七節", time: "15:05 - 15:50", isBreak: false },
+      { name: "第八節", time: "16:00 - 16:45", isBreak: false }
+    ];
 
     async function loadData() {
       try {
         const res = await fetch('data.json?t=' + new Date().getTime());
         rawJson = await res.json();
 
+        const isOk = rawJson.login_status === 'success';
+        document.getElementById('status-dot').style.background = isOk ? 'var(--green-neon)' : 'var(--rose-neon)';
         document.getElementById('sync-status').innerText =
-          `最後同步時間：${rawJson.last_updated} ｜ 連線狀態：${rawJson.login_status === 'success' ? '✅ 正常' : '⚠️ 異常'}`;
+          `LAST SYNC: ${rawJson.last_updated} ｜ 系統狀態：${isOk ? '連線正常 (ACTIVE)' : '同步異常 (ALERT)'}`;
 
         parseEipCarts(rawJson.carts || []);
         initDateDropdown();
@@ -224,21 +435,15 @@
       }
     }
 
-    // 專為 EIP 週行事曆格式設計的解析器
-    // 目標格式："12/17 (四) 預約\n\n第一節\n\t陳令家\n\n\t\n\n第三節\n\t徐嘉鎂..."
     function parseEipCarts(carts) {
       structuredData = {};
       const dateSet = new Set();
-      const extraPeriods = new Set();
-
-      // 比對日期開頭，例如 "12/17 (四)"
       const dateHeaderRegex = /^(\d{1,2}\/\d{1,2}\s*\([一二三四五六日]\))/;
 
       carts.forEach(cart => {
         const cId = cart.cart_id;
         if (!cart.raw_tables) return;
 
-        // 走訪所有抓取到的儲存格文字
         cart.raw_tables.forEach(tbl => {
           tbl.forEach(row => {
             row.forEach(cellText => {
@@ -246,30 +451,23 @@
               const trimmed = cellText.trim();
               const dateMatch = trimmed.match(dateHeaderRegex);
 
-              // 找到包含「月/日 (星期)」的儲存格
               if (dateMatch) {
                 const dateLabel = dateMatch[1].replace(/\s+/g, ' ').trim();
                 dateSet.add(dateLabel);
 
-                // 將該儲存格依換行切開，並過濾掉空白與「預約」字樣
                 const lines = trimmed
                   .split(/\r?\n/)
                   .map(line => line.replace(/[\t\u00A0]+/g, ' ').trim())
                   .filter(line => line !== '' && !line.includes(dateMatch[1]) && line !== '預約');
 
-                // 依序配對「節次」與下一行的「教師姓名」
                 for (let i = 0; i < lines.length; i++) {
                   const pName = normalizePeriod(lines[i]);
                   if (pName) {
-                    // 確認下一行不是另一個節次，即為借用教師姓名
                     if (i + 1 < lines.length && !normalizePeriod(lines[i + 1])) {
                       const teacherName = lines[i + 1].replace(/^預約\s*/, '').trim();
                       if (teacherName) {
-                        setBooking(dateLabel, cId, pName, teacherName);
-                        if (pName === '早自習' || pName === '午休') {
-                          extraPeriods.add(pName);
-                        }
-                        i++; // 跳過已讀取的教師姓名行
+                        setBooking(dateLabel, pName, cId, teacherName);
+                        i++;
                       }
                     }
                   }
@@ -280,24 +478,19 @@
         });
       });
 
-      // 排序所有日期
       allDates = Array.from(dateSet).sort((a, b) => {
         const [m1, d1] = a.split(' ')[0].split('/').map(Number);
         const [m2, d2] = b.split(' ')[0].split('/').map(Number);
         return m1 !== m2 ? m1 - m2 : d1 - d2;
       });
-
-      // 決定要顯示哪些節次欄位（預設一到八節，若有早自習或午休預約則自動加入）
-      displayPeriods = STANDARD_PERIODS.filter(p => {
-        if (p === '早自習' || p === '午休') return extraPeriods.has(p);
-        return true;
-      });
     }
 
+    // 相容各種節次與「晨間、午餐、午休」名稱
     function normalizePeriod(raw) {
       const s = raw.replace(/\s+/g, '');
-      if (s === '早自習' || s === '早修') return '早自習';
-      if (s === '午休') return '午休';
+      if (s.includes('晨') || s.includes('早')) return '晨間';
+      if (s.includes('午餐') || s.includes('午膳')) return '午餐';
+      if (s.includes('午休')) return '午休';
       const match = s.match(/^第([一二三四五六七八1-8])節$/);
       if (match) {
         const numMap = {'1':'一','2':'二','3':'三','4':'四','5':'五','6':'六','7':'七','8':'八'};
@@ -307,10 +500,20 @@
       return '';
     }
 
-    function setBooking(dateStr, cartId, period, teacher) {
+    function setBooking(dateStr, period, cartId, teacher) {
       if (!structuredData[dateStr]) structuredData[dateStr] = {};
-      if (!structuredData[dateStr][cartId]) structuredData[dateStr][cartId] = {};
-      structuredData[dateStr][cartId][period] = teacher;
+      if (!structuredData[dateStr][period]) structuredData[dateStr][period] = {};
+      structuredData[dateStr][period][cartId] = teacher;
+    }
+
+    // 精簡車號標題，讓上方橫排更俐落
+    function formatCartHeader(fullName, cartId) {
+      const shortName = fullName
+        .replace('平板 iPad - ', 'iPad ')
+        .replace('平板 iPad ', 'iPad ')
+        .replace('平板 Surface - ', 'Surface ')
+        .replace('平板 Surface  - ', 'Surface ');
+      return `${shortName}<span class="cart-sub">UNIT-${cartId}</span>`;
     }
 
     function initDateDropdown() {
@@ -318,11 +521,10 @@
       select.innerHTML = '';
 
       if (allDates.length === 0) {
-        select.innerHTML = '<option value="">目前無預約日期資料</option>';
+        select.innerHTML = '<option value="">尚無日期資料</option>';
         return;
       }
 
-      // 預設自動選中「今天」
       const today = new Date();
       const todayPrefix = `${today.getMonth() + 1}/${today.getDate()}`;
       let defaultIndex = 0;
@@ -350,42 +552,51 @@
       if (!rawJson || !rawJson.carts) return;
       const selectedDate = document.getElementById('date-select').value;
       const keyword = document.getElementById('teacher-search').value.trim();
+      const carts = rawJson.carts;
 
+      // 1. 建立上方表頭：左上角為「時段 / 時間」，右側橫排為 9 台平板車
       const thead = document.getElementById('matrix-head');
       thead.innerHTML = `
         <tr>
-          <th class="cart-col">平板車編號 / 名稱</th>
-          ${displayPeriods.map(p => `<th>${p}</th>`).join('')}
+          <th class="time-corner">時段 / 時間</th>
+          ${carts.map(c => `<th>${formatCartHeader(c.cart_name, c.cart_id)}</th>`).join('')}
         </tr>
       `;
 
+      // 2. 建立左側直排：晨間 ~ 第八節（共 11 個時段）
       const tbody = document.getElementById('matrix-body');
       const dayBookings = structuredData[selectedDate] || {};
-      let totalBookedCount = 0;
+      let bookedSlots = 0;
+      const totalSlots = TIME_SLOTS.length * carts.length;
 
-      tbody.innerHTML = rawJson.carts.map(cart => {
-        const cartBookings = dayBookings[cart.cart_id] || {};
-        const cells = displayPeriods.map(period => {
-          const teacher = cartBookings[period];
+      tbody.innerHTML = TIME_SLOTS.map(slot => {
+        const periodBookings = dayBookings[slot.name] || {};
+        const rowCells = carts.map(cart => {
+          const teacher = periodBookings[cart.cart_id];
           if (teacher) {
-            totalBookedCount++;
-            const isHighlight = keyword && teacher.includes(keyword);
-            return `<td class="cell-busy ${isHighlight ? 'cell-highlight' : ''}">${teacher}</td>`;
+            bookedSlots++;
+            const isMatch = keyword && teacher.includes(keyword);
+            return `<td><span class="status-busy ${isMatch ? 'status-highlight' : ''}">${teacher}</span></td>`;
           } else {
-            return `<td class="cell-free">可借用</td>`;
+            return `<td><span class="status-free">可借用</span></td>`;
           }
         }).join('');
 
         return `
-          <tr>
-            <td class="cart-name">${cart.cart_name}</td>
-            ${cells}
+          <tr class="${slot.isBreak ? 'break-row' : ''}">
+            <td class="time-col">
+              ${slot.name}
+              <span class="time-hint">${slot.time}</span>
+            </td>
+            ${rowCells}
           </tr>
         `;
       }).join('');
 
-      document.getElementById('daily-summary').innerText = 
-        selectedDate ? `📅 ${selectedDate} 全校共計 ${totalBookedCount} 節次已借出` : '';
+      const freeSlots = totalSlots - bookedSlots;
+      document.getElementById('daily-summary').innerText = selectedDate
+        ? `📅 ${selectedDate} ｜ 已預約：${bookedSlots} 節 ｜ 可借用空車：${freeSlots} 節`
+        : 'NO DATA';
     }
 
     loadData();
