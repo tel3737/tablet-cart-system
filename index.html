@@ -254,7 +254,7 @@
       padding: 6px 5px;
       text-align: center;
       vertical-align: middle;
-      height: 76px;
+      height: 84px;
     }
 
     thead th {
@@ -306,7 +306,7 @@
     .slot-empty {
       display: block;
       width: 100%;
-      height: 62px;
+      height: 70px;
       border-radius: 8px;
       background: rgba(0, 255, 157, 0.02);
       border: 1px dashed rgba(0, 240, 255, 0.1);
@@ -323,9 +323,9 @@
       flex-direction: column;
       align-items: center;
       justify-content: center;
-      gap: 3px;
+      gap: 4px;
       width: 100%;
-      min-height: 62px;
+      min-height: 70px;
       padding: 6px 6px;
       border-radius: 8px;
       background: var(--rose-bg);
@@ -334,26 +334,27 @@
       transition: transform 0.15s;
     }
 
+    /* 班級代號：放大字體、正體字、獨立第一行呈現 */
     .class-badge {
       display: block;
-      width: 85%;
+      width: 90%;
       font-family: "Noto Sans TC", "Microsoft JhengHei", sans-serif;
       font-style: normal;
-      font-size: 15px;
+      font-size: 18px;
       font-weight: 900;
-      line-height: 1.25;
+      line-height: 1.2;
       color: #050b14;
       background: var(--cyan);
-      padding: 1px 6px;
-      border-radius: 4px;
+      padding: 2px 6px;
+      border-radius: 5px;
       letter-spacing: 1px;
-      box-shadow: 0 0 8px rgba(0, 240, 255, 0.45);
+      box-shadow: 0 0 10px rgba(0, 240, 255, 0.5);
     }
 
     .course-name {
       display: block;
       width: 100%;
-      font-size: 12px;
+      font-size: 13px;
       font-weight: 700;
       line-height: 1.25;
       color: #fbcfe8;
@@ -522,7 +523,6 @@
       });
     }
 
-    // 支援「晨間時間」、「晨間(07:30~08:15)」、「午休時間」等寫法，同時避免誤抓包含「第X節」的字串
     function normalizePeriod(raw) {
       const s = raw.replace(/\s+/g, '');
       if (s.length > 14 || /第[一二三四五六七八1-8]節/.test(s)) {
@@ -575,7 +575,12 @@
       const parts = rawCourse.split('/').map(s => s.trim()).filter(Boolean);
       if (parts.length === 0) return null;
 
-      const courseName = parts[0];
+      // 去除課程名稱後面的括號（如 (1)、(2)）以及兼、代、輔數字標記
+      let courseName = parts[0]
+        .replace(/[\(（][^\)）]*[\)）]/g, '')
+        .replace(/\s*(兼|代|輔)\d*\s*$/g, '')
+        .trim();
+
       let classCode = "";
 
       for (let i = 1; i < parts.length; i++) {
@@ -588,7 +593,7 @@
 
       if (!classCode && parts.length > 1) {
         const lastPart = parts[parts.length - 1];
-        if (!/^\(.*\)$/.test(lastPart)) {
+        if (!/^[\(（].*[\)）]$/.test(lastPart)) {
           classCode = lastPart;
         }
       }
