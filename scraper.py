@@ -29,13 +29,17 @@ def fetch_eip_borrow_data():
 
         try:
             response = page.goto("https://eip.tyc.edu.tw/tyeip/login.aspx", wait_until="domcontentloaded", timeout=30000)
-            page.wait_for_timeout(2000)
+            page.wait_for_timeout(1500)
             
             debug_info["http_status"] = response.status if response else "no_response"
-            debug_info["page_title"] = page.title()
 
             # 最多嘗試 5 次
             for attempt in range(1, 6):
+                # 若已經在 main.aspx，直接跳出迴圈
+                if "login.aspx" not in page.url.lower():
+                    login_success = True
+                    break
+
                 captcha_img = page.locator('#imgCAPTCHA')
                 captcha_img.wait_for(state="visible", timeout=10000)
                 
@@ -49,43 +53,33 @@ def fetch_eip_borrow_data():
                 page.locator('#txtPSW').fill(EIP_PASS)
                 page.locator('#txtCAPTCHA').fill(captcha_text)
 
-                # 攔截可能出現的 JavaScript 警告視窗
                 dialog_msg = []
                 page.once("dialog", lambda dialog: (dialog_msg.append(dialog.message), dialog.accept()))
 
-                # 精準點擊你查到的登入按鈕 #btnLOGIN
+                # 點擊登入按鈕
                 page.locator('#btnLOGIN').click()
-                
-                # 等待頁面跳轉或載入完成
-                try:
-                    page.wait_for_load_state("networkidle", timeout=8000)
-                except:
-                    page.wait_for_timeout(3000)
 
-                # 檢查是否已跳離 login.aspx
-                if "login.aspx" not in page.url.lower():
+                # 明確等待網址離開 login.aspx（最多等 10 秒）
+                try:
+                    page.wait_for_url(lambda url: "login.aspx" not in url.lower(), timeout=10000)
                     login_success = True
-                    page.screenshot(path="login_success.png")
-                    break
-                else:
-                    # 嘗試讀取網頁上的紅色錯誤提示文字（若非 alert 彈窗）
-                    page_text = page.locator('body').inner_text()
-                    hint = ""
-                    for keyword in ["驗證碼錯誤", "密碼錯誤", "帳號錯誤", "失敗", "不正確"]:
-                        if keyword in page_text:
-                            hint = keyword
-                            break
-                    
-                    error_msg = f"第{attempt}次登入停留原頁 (彈窗:{''.join(dialog_msg)} / 頁面提示:{hint})"
-                    page.screenshot(path=f"retry_{attempt}.png")
-                    page.reload(wait_until="domcontentloaded")
+                    page.wait_for_load_state("domcontentloaded")
                     page.wait_for_timeout(2000)
+                    break
+                except:
+                    # 10 秒內仍停留在 login.aspx，代表驗證碼錯誤，重新整理再試
+                    error_msg = f"第{attempt}次登入未跳轉 (彈窗:{''.join(dialog_msg)})"
+                    page.reload(wait_until="domcontentloaded")
+                    page.wait_for_timeout(1500)
 
             # ==========================================
-            # 登入成功後，後續在此讀取平板車借用資料
+            # 🎉 登入成功！接下來前往「平板車借用」頁面
             # ==========================================
             if login_success:
                 debug_info["after_login_title"] = page.title()
+                page.screenshot(path="main_page_success.png")
+                
+                # 👇 下一步：在這裡加入點擊或前往「設備/平板車借用」的程式碼
 
         except Exception as e:
             error_msg = str(e)
