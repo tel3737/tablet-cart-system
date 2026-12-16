@@ -49,7 +49,6 @@
       margin: 0 auto;
     }
 
-    /* 頂部指揮中心 HUD 面板 */
     .hud-header {
       background: var(--bg-panel);
       backdrop-filter: blur(14px);
@@ -122,7 +121,6 @@
       50% { opacity: 0.4; transform: scale(0.85); }
     }
 
-    /* 控制列 */
     .controls {
       display: flex;
       flex-wrap: wrap;
@@ -184,7 +182,6 @@
       color: #050b14;
     }
 
-    /* 數據儀表列 */
     .telemetry-bar {
       display: flex;
       flex-wrap: wrap;
@@ -235,7 +232,6 @@
       border-radius: 8px;
     }
 
-    /* 戰情矩陣表格容器 */
     .matrix-frame {
       background: var(--bg-panel);
       backdrop-filter: blur(14px);
@@ -261,7 +257,6 @@
       height: 76px;
     }
 
-    /* 上方表頭：平板車編號 */
     thead th {
       background: linear-gradient(180deg, rgba(15, 35, 68, 0.95), rgba(9, 20, 42, 0.98));
       color: var(--cyan);
@@ -274,7 +269,6 @@
       white-space: nowrap;
     }
 
-    /* 左右兩側固定欄：節次時間軸 */
     th.time-corner-left, td.time-col-left {
       position: sticky;
       left: 0;
@@ -300,7 +294,6 @@
       letter-spacing: 1px;
     }
 
-    /* 非正式節次（晨間、午餐、午休）微調底色區隔 */
     tr.break-row td {
       background-color: rgba(15, 23, 42, 0.65);
     }
@@ -310,7 +303,6 @@
       color: #38bdf8;
     }
 
-    /* 空白可借用格：不顯示文字，維持等高對齊的微光空槽 */
     .slot-empty {
       display: block;
       width: 100%;
@@ -326,7 +318,6 @@
       border-color: rgba(0, 255, 157, 0.25);
     }
 
-    /* 儲存格狀態：已預約卡片（三層直向獨立排列） */
     .booking-card {
       display: flex;
       flex-direction: column;
@@ -343,7 +334,6 @@
       transition: transform 0.15s;
     }
 
-    /* 班級代號：正體字體、獨立一行 */
     .class-badge {
       display: block;
       width: 85%;
@@ -382,7 +372,6 @@
       letter-spacing: 0.5px;
     }
 
-    /* 搜尋高亮效果 */
     .booking-highlight {
       background: rgba(255, 208, 0, 0.25) !important;
       border: 1px solid var(--amber-neon) !important;
@@ -441,7 +430,6 @@
     let structuredData = {};
     let allDates = [];
 
-    // 排除不需呈現的「iPad 8台-1 (id:13)」與「iPad 8台-2 (id:19)」
     const EXCLUDED_CART_IDS = new Set(["13", "19"]);
 
     const TIME_SLOTS = [
@@ -534,17 +522,21 @@
       });
     }
 
+    // 支援「晨間時間」、「晨間(07:30~08:15)」、「午休時間」等寫法，同時避免誤抓包含「第X節」的字串
     function normalizePeriod(raw) {
       const s = raw.replace(/\s+/g, '');
-      if (s === '晨間' || s === '早自習' || s === '早修') return '晨間';
-      if (s === '午餐' || s === '午膳') return '午餐';
-      if (s === '午休') return '午休';
-      const match = s.match(/^第([一二三四五六七八1-8])節$/);
-      if (match) {
-        const numMap = {'1':'一','2':'二','3':'三','4':'四','5':'五','6':'六','7':'七','8':'八'};
-        const ch = numMap[match[1]] || match[1];
-        return `第${ch}節`;
+      if (s.length > 14 || /第[一二三四五六七八1-8]節/.test(s)) {
+        const match = s.match(/^第([一二三四五六七八1-8])節$/);
+        if (match) {
+          const numMap = {'1':'一','2':'二','3':'三','4':'四','5':'五','6':'六','7':'七','8':'八'};
+          const ch = numMap[match[1]] || match[1];
+          return `第${ch}節`;
+        }
+        return '';
       }
+      if (s.startsWith('晨間') || s.startsWith('早自習') || s.startsWith('早修')) return '晨間';
+      if (s.startsWith('午餐') || s.startsWith('午膳')) return '午餐';
+      if (s.startsWith('午休')) return '午休';
       return '';
     }
 
