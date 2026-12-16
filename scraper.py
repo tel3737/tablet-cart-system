@@ -7,7 +7,6 @@ import ddddocr
 EIP_USER = os.environ.get("EIP_USERNAME")
 EIP_PASS = os.environ.get("EIP_PASSWORD")
 
-# 定義所有要查詢的平板車代碼與名稱（依 A~F 車、8台、Surface 順序排列）
 TABLET_CARTS = [
     {"id": "14", "name": "平板 iPad - A車"},
     {"id": "15", "name": "平板 iPad - B車"},
@@ -19,6 +18,26 @@ TABLET_CARTS = [
     {"id": "19", "name": "平板 iPad 借用8台 -2"},
     {"id": "18", "name": "平板 Surface - 2車"},
 ]
+
+def extract_tables_from_frame(frame):
+    """從框架中擷取包含日期或預約資訊的表格"""
+    return frame.evaluate("""() => {
+        const results = [];
+        const tables = Array.from(document.querySelectorAll('table'));
+        for (const tbl of tables) {
+            const txt = tbl.innerText || '';
+            // 只要包含「節」、「預約」或「月/日 (星期)」格式（如 12/16 (三)）就納入
+            if (txt.includes('節') || txt.includes('預約') || /\\d{1,2}\\/\\d{1,2}\\s*\\([一二三四五六日]\\)/.test(txt)) {
+                const rows = Array.from(tbl.querySelectorAll('tr')).map(tr => 
+                    Array.from(tr.querySelectorAll('th, td')).map(cell => cell.innerText.trim())
+                ).filter(r => r.some(c => c !== ''));
+                if (rows.length > 0) {
+                    results.push(rows);
+                }
+            }
+        }
+        return results;
+    }""")
 
 def fetch_eip_borrow_data():
     carts_data = []
@@ -43,7 +62,7 @@ def fetch_eip_borrow_data():
             page.goto("https://eip.tyc.edu.tw/tyeip/login.aspx", wait_until="domcontentloaded", timeout=30000)
             page.wait_for_timeout(1500)
 
-            # 1. 登入流程（最多嘗試 5 次辨識驗證碼）
+            # 1. 登入流程（最多嘗試 5 次）
             for attempt in range(1, 6):
                 if "login.aspx" not in page.url.lower():
                     login_success = True
@@ -78,12 +97,10 @@ def fetch_eip_borrow_data():
 
             # 2. 進入專科教室預約系統，依序查詢每台平板車
             if login_success:
-                # 點擊「專科教室預約」按鈕
                 menu_btn = page.locator('.ic_RoomReservation').first
                 menu_btn.wait_for(state="visible", timeout=15000)
                 menu_btn.click()
 
-                # 等待下拉選單 #ddlRoomList 出現（考慮可能開在新分頁或 iframe 中）
                 page.wait_for_timeout(3000)
                 target_frame = None
                 for f in page.frames:
@@ -91,46 +108,40 @@ def fetch_eip_borrow_data():
                         target_frame = f
                         break
                 
-                if not target_frame:
-                    # 檢查是否有開啟新分頁
-                    if len(context.pages) > 1:
-                        page = context.pages[-1]
-                        page.wait_for_load_state("domcontentloaded")
-                        page.wait_for_timeout(2000)
-                        for f in page.frames:
-                            if f.locator('#ddlRoomList').count() > 0:
-                                target_frame = f
-                                break
+                if not target_frame and len(context.pages) > 1:
+                    page = context.pages[-1]
+                    page.wait_for_load_state("domcontentloaded")
+                    page.wait_for_timeout(2000)
+                    for f in page.frames:
+                        if f.locator('#ddlRoomList').count() > 0:
+                            target_frame = f
+                            break
 
                 if not target_frame:
                     raise Exception("找不到 #ddlRoomList 下拉選單")
 
-                # 依序查詢 9 台平板車
+                # 依序查詢 9 台平板車（加入確認選中與重試機制）
                 for cart in TABLET_CARTS:
-                    target_frame.locator('#ddlRoomList').select_option(value=cart["id"])
-                    target_frame.locator('#lnkSearch').click()
+                    tables_data = []
                     
-                    # 等待 ASP.NET PostBack 查詢結果更新
-                    page.wait_for_timeout(2000)
+                    for retry in range(2):  # 若某台車沒抓到資料，自動重試 1 次
+                        # 確認下拉選單已切換為目標車號
+                        target_frame.locator('#ddlRoomList').select_option(value=cart["id"])
+                        page.wait_for_timeout(500)
+                        
+                        # 點擊查詢並等待網路請求與畫面穩定
+                        target_frame.locator('#lnkSearch').click()
+                        try:
+                            page.wait_for_load_state("networkidle", timeout=10000)
+                        except:
+                            pass
+                        page.wait_for_timeout(2500)  # 確保 ASP.NET UpdatePanel 渲染完成
 
-                    # 擷取畫面上的預約表格資料（自動抓取所有表格列與文字區塊）
-                    tables_data = target_frame.evaluate("""() => {
-                        const results = [];
-                        // 找出所有包含「節」或「預約」的表格或區塊
-                        const tables = Array.from(document.querySelectorAll('table'));
-                        for (const tbl of tables) {
-                            const txt = tbl.innerText || '';
-                            if (txt.includes('節') || txt.includes('預約')) {
-                                const rows = Array.from(tbl.querySelectorAll('tr')).map(tr => 
-                                    Array.from(tr.querySelectorAll('th, td')).map(cell => cell.innerText.trim())
-                                ).filter(r => r.some(c => c !== ''));
-                                if (rows.length > 0) {
-                                    results.push(rows);
-                                }
-                            }
-                        }
-                        return results;
-                    }""")
+                        tables_data = extract_tables_from_frame(target_frame)
+                        
+                        # 確認抓到的內容確實有日曆表格，若有則跳出重試迴圈
+                        if len(tables_data) > 0:
+                            break
 
                     carts_data.append({
                         "cart_id": cart["id"],
