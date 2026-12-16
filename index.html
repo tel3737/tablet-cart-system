@@ -560,26 +560,18 @@
 function getTeacherCourseInfo(teacherName, dateLabel, periodName) {
       if (!rawJson || !rawJson.teacher_schedules) return null;
       const tData = rawJson.teacher_schedules[teacherName];
-      if (!tData) return null;
+      if (!tData || !tData.by_date) return null;
 
-      let rawCourse = "";
-
-      // 1. 優先依具體日期（例如 "12/21 (一)" -> "12/21"）精準查詢該週課表
+      // 直接以 EIP 日期（如 "12/21 (一)" -> "12/21"）對應課表日期
       const mdMatch = dateLabel.match(/^(\d{1,2}\/\d{1,2})/);
-      if (mdMatch && tData.by_date && tData.by_date[mdMatch[1]]) {
-        rawCourse = tData.by_date[mdMatch[1]][periodName] || "";
-      }
+      if (!mdMatch) return null;
+      const dateKey = mdMatch[1];
 
-      // 2. 備援：若無具體日期索引則依星期幾查詢
-      if (!rawCourse && tData.schedule) {
-        const dowMatch = dateLabel.match(/\(([一二三四五六日])\)/);
-        if (dowMatch && tData.schedule[dowMatch[1]]) {
-          rawCourse = tData.schedule[dowMatch[1]][periodName] || "";
-        }
-      }
+      const dayObj = tData.by_date[dateKey];
+      if (!dayObj || !dayObj[periodName]) return null;
 
-      if (!rawCourse ||
-          /^第\s*\/\s*[一二三四五六七八九]\s*\/\s*節$/.test(rawCourse) ||
+      const rawCourse = dayObj[periodName];
+      if (/^第\s*\/\s*[一二三四五六七八九]\s*\/\s*節$/.test(rawCourse) ||
           /^\d{3}\.\d{1,2}\.\d{1,2}$/.test(rawCourse) ||
           rawCourse.includes("︴")) {
         return null;
@@ -612,7 +604,7 @@ function getTeacherCourseInfo(teacherName, dateLabel, periodName) {
         courseName: courseName
       };
     }
-
+    
     function initDateDropdown() {
       const select = document.getElementById('date-select');
       select.innerHTML = '';
