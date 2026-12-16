@@ -31,7 +31,7 @@
 
     body {
       margin: 0;
-      padding: 20px 16px 40px;
+      padding: 20px 16px 32px;
       font-family: "Noto Sans TC", "Microsoft JhengHei", sans-serif;
       background-color: var(--bg-deep);
       background-image: 
@@ -42,11 +42,15 @@
       background-size: 100% 100%, 100% 100%, 36px 36px, 36px 36px;
       color: var(--text-main);
       min-height: 100vh;
+      display: flex;
+      flex-direction: column;
     }
 
     .container {
       max-width: 1440px;
+      width: 100%;
       margin: 0 auto;
+      flex: 1;
     }
 
     .hud-header {
@@ -87,6 +91,15 @@
       gap: 10px;
     }
 
+    .brand-subtitle {
+      margin-top: 4px;
+      font-size: 13px;
+      font-weight: 500;
+      color: var(--cyan);
+      letter-spacing: 0.8px;
+      opacity: 0.9;
+    }
+
     .brand-tag {
       font-family: "Orbitron", sans-serif;
       font-size: 11px;
@@ -99,8 +112,8 @@
     }
 
     .status-line {
-      margin-top: 8px;
-      font-size: 13px;
+      margin-top: 6px;
+      font-size: 12px;
       color: #94a3b8;
       display: flex;
       align-items: center;
@@ -162,6 +175,10 @@
       cursor: pointer;
       transition: all 0.2s;
       letter-spacing: 0.5px;
+      text-decoration: none;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
     }
 
     .hud-btn:hover {
@@ -180,6 +197,18 @@
     .hud-btn.nav:hover {
       border-color: var(--cyan);
       color: #050b14;
+    }
+
+    .hud-btn.manual-sync {
+      background: linear-gradient(135deg, rgba(124, 58, 237, 0.28), rgba(236, 72, 153, 0.28));
+      border-color: #c084fc;
+      color: #f3e8ff;
+    }
+
+    .hud-btn.manual-sync:hover {
+      background: #c084fc;
+      color: #050b14;
+      box-shadow: 0 0 15px rgba(192, 132, 252, 0.6);
     }
 
     .telemetry-bar {
@@ -334,7 +363,6 @@
       transition: transform 0.15s;
     }
 
-    /* 第一行：班級代號（大幅放大字體、正體字、獨立一整行） */
     .class-row {
       display: block;
       width: 94%;
@@ -352,7 +380,6 @@
       margin-bottom: 1px;
     }
 
-    /* 第二行：課程名稱 */
     .course-row {
       display: block;
       width: 100%;
@@ -365,7 +392,6 @@
       white-space: nowrap;
     }
 
-    /* 第三行：教師姓名 */
     .teacher-row {
       display: block;
       width: 100%;
@@ -385,6 +411,21 @@
     .booking-highlight .teacher-row {
       color: var(--amber-neon) !important;
     }
+
+    /* 頁尾版權宣告 */
+    .hud-footer {
+      max-width: 1440px;
+      width: 100%;
+      margin: 24px auto 0;
+      padding: 14px 20px;
+      text-align: center;
+      font-size: 13px;
+      color: #7dd3fc;
+      letter-spacing: 1.2px;
+      border-top: 1px solid rgba(0, 240, 255, 0.18);
+      background: rgba(9, 20, 42, 0.5);
+      border-radius: 10px;
+    }
   </style>
 </head>
 <body>
@@ -396,6 +437,7 @@
           <span>青埔國中 平板車調度戰情系統</span>
           <span class="brand-tag">SYS // ONLINE</span>
         </h1>
+        <div class="brand-subtitle">自動抓取兩週內平板借用紀錄（每日 08:00、12:00 自動同步）</div>
         <div class="status-line">
           <span class="pulse-dot" id="status-dot"></span>
           <span id="sync-status">正在建立資料連線...</span>
@@ -407,7 +449,8 @@
         <select id="date-select" class="hud-select" onchange="renderMatrix()"></select>
         <button class="hud-btn nav" onclick="shiftDate(1)" title="後一天">後一日 ▶</button>
         <input type="text" id="teacher-search" class="hud-input" placeholder="🔍 搜尋教師 / 班級 / 科目..." oninput="renderMatrix()" style="width: 195px;">
-        <button class="hud-btn" onclick="loadData()">⚡ 同步刷新</button>
+        <button class="hud-btn" onclick="loadData()" title="重新讀取最新已同步的資料">🔄 重新整理</button>
+        <button class="hud-btn manual-sync" onclick="triggerManualScrape()" title="前往 GitHub Actions 啟動即時爬蟲抓取">⚡ 手動抓取資料</button>
       </div>
     </div>
 
@@ -428,6 +471,10 @@
       </table>
     </div>
   </div>
+
+  <footer class="hud-footer">
+    © 青埔國中資訊組製作 ｜ QPJH Information Technology Section
+  </footer>
 
   <script>
     let rawJson = null;
@@ -453,6 +500,20 @@
     function getVisibleCarts() {
       if (!rawJson || !rawJson.carts) return [];
       return rawJson.carts.filter(c => !EXCLUDED_CART_IDS.has(String(c.cart_id)) && !c.cart_name.includes("8台"));
+    }
+
+    // 自動依據目前 GitHub Pages 網址推算對應的 GitHub Actions 頁面，提供一鍵手動觸發抓取
+    function triggerManualScrape() {
+      const host = window.location.hostname; // e.g., username.github.io
+      const pathParts = window.location.pathname.split('/').filter(Boolean);
+      if (host.endsWith('.github.io') && pathParts.length > 0) {
+        const user = host.replace('.github.io', '');
+        const repo = pathParts[0];
+        const actionsUrl = `https://github.com/${user}/${repo}/actions`;
+        window.open(actionsUrl, '_blank');
+      } else {
+        alert('請前往 GitHub 儲存庫的 Actions 頁籤，點擊「Run workflow」即可立即抓取最新資料！');
+      }
     }
 
     async function loadData() {
@@ -556,22 +617,27 @@
         .trim();
     }
 
-    // 全面拆解班級代號（3位數字）與純淨課程名稱（移除括號與兼代輔註記）
-function getTeacherCourseInfo(teacherName, dateLabel, periodName) {
+    function getTeacherCourseInfo(teacherName, dateLabel, periodName) {
       if (!rawJson || !rawJson.teacher_schedules) return null;
       const tData = rawJson.teacher_schedules[teacherName];
-      if (!tData || !tData.by_date) return null;
+      if (!tData) return null;
 
-      // 直接以 EIP 日期（如 "12/21 (一)" -> "12/21"）對應課表日期
+      let rawCourse = "";
+
       const mdMatch = dateLabel.match(/^(\d{1,2}\/\d{1,2})/);
-      if (!mdMatch) return null;
-      const dateKey = mdMatch[1];
+      if (mdMatch && tData.by_date && tData.by_date[mdMatch[1]]) {
+        rawCourse = tData.by_date[mdMatch[1]][periodName] || "";
+      }
 
-      const dayObj = tData.by_date[dateKey];
-      if (!dayObj || !dayObj[periodName]) return null;
+      if (!rawCourse && tData.schedule) {
+        const dowMatch = dateLabel.match(/\(([一二三四五六日])\)/);
+        if (dowMatch && tData.schedule[dowMatch[1]]) {
+          rawCourse = tData.schedule[dowMatch[1]][periodName] || "";
+        }
+      }
 
-      const rawCourse = dayObj[periodName];
-      if (/^第\s*\/\s*[一二三四五六七八九]\s*\/\s*節$/.test(rawCourse) ||
+      if (!rawCourse ||
+          /^第\s*\/\s*[一二三四五六七八九]\s*\/\s*節$/.test(rawCourse) ||
           /^\d{3}\.\d{1,2}\.\d{1,2}$/.test(rawCourse) ||
           rawCourse.includes("︴")) {
         return null;
@@ -589,10 +655,10 @@ function getTeacherCourseInfo(teacherName, dateLabel, periodName) {
         .filter(s => s && !/^[\(（].*[\)）]$/.test(s) && s !== classCode);
 
       let courseName = parts.length > 0 ? parts[0] : "";
+      // 只移除括號內的註記（如 (輔2)、(兼4)、(2)）與 3 位數字班級，完整保留「英語輔導」、「課後輔導」的「輔」字！
       courseName = courseName
         .replace(/[\(（][^\)）]*[\)）]/g, '')
         .replace(/\b\d{3}\b/g, '')
-        .replace(/\s*(兼|代|輔)\d*\s*/g, '')
         .trim();
 
       if (!classCode && parts.length > 1) {
@@ -604,7 +670,7 @@ function getTeacherCourseInfo(teacherName, dateLabel, periodName) {
         courseName: courseName
       };
     }
-    
+
     function initDateDropdown() {
       const select = document.getElementById('date-select');
       select.innerHTML = '';
