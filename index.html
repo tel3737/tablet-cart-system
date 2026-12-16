@@ -217,6 +217,42 @@
       color: #050b14;
     }
 
+    /* 切換頁籤列 */
+    .tab-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-bottom: 14px;
+      border-bottom: 1px solid rgba(0, 240, 255, 0.2);
+      padding-bottom: 10px;
+    }
+
+    .tab-btn {
+      background: rgba(13, 25, 48, 0.6);
+      border: 1px solid rgba(0, 240, 255, 0.25);
+      color: #94a3b8;
+      padding: 9px 20px;
+      border-radius: 10px;
+      font-size: 15px;
+      font-weight: 700;
+      font-family: inherit;
+      cursor: pointer;
+      transition: all 0.2s;
+      letter-spacing: 0.8px;
+    }
+
+    .tab-btn:hover {
+      color: #ffffff;
+      border-color: var(--cyan);
+    }
+
+    .tab-btn.active {
+      background: linear-gradient(135deg, rgba(0, 240, 255, 0.22), rgba(37, 99, 235, 0.35));
+      border-color: var(--cyan);
+      color: var(--cyan);
+      box-shadow: 0 0 14px rgba(0, 240, 255, 0.35);
+    }
+
     .telemetry-bar {
       display: flex;
       flex-wrap: wrap;
@@ -280,7 +316,7 @@
     table {
       width: 100%;
       border-collapse: collapse;
-      min-width: 920px;
+      min-width: 980px;
       table-layout: fixed;
     }
 
@@ -292,16 +328,18 @@
       height: 92px;
     }
 
-    /* 上方與下方表頭：平板車編號 */
+    /* 上方與下方表頭：平板車 / 專科教室名稱 */
     thead th, tfoot th {
       background: linear-gradient(180deg, rgba(15, 35, 68, 0.95), rgba(9, 20, 42, 0.98));
       color: var(--cyan);
       font-weight: 700;
-      font-size: 15px;
-      padding: 12px 6px;
+      font-size: 14px;
+      padding: 12px 4px;
       height: 48px;
-      letter-spacing: 0.5px;
+      letter-spacing: 0.3px;
       white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
     }
 
     thead th {
@@ -426,7 +464,6 @@
       color: var(--amber-neon) !important;
     }
 
-    /* 頁尾版權宣告 */
     .hud-footer {
       max-width: 1440px;
       width: 100%;
@@ -472,6 +509,12 @@
       </div>
     </div>
 
+    <!-- 切換頁籤：平板車 vs 專科教室 -->
+    <div class="tab-bar">
+      <button class="tab-btn active" id="tab-carts" onclick="switchTab('carts')">📱 平板車借用調度</button>
+      <button class="tab-btn" id="tab-venues" onclick="switchTab('venues')">🏫 專科教室借用</button>
+    </div>
+
     <div class="telemetry-bar">
       <div class="legend-group">
         <span class="pill pill-free">□ 空白格：可借用</span>
@@ -497,6 +540,7 @@
 
   <script>
     let rawJson = null;
+    let currentTab = 'carts'; // 'carts' 或 'venues'
     let structuredData = {};
     let allDates = [];
 
@@ -516,9 +560,27 @@
       { name: "第八節", isBreak: false }
     ];
 
-    function getVisibleCarts() {
-      if (!rawJson || !rawJson.carts) return [];
-      return rawJson.carts.filter(c => !EXCLUDED_CART_IDS.has(String(c.cart_id)) && !c.cart_name.includes("8台"));
+    function getVisibleItems() {
+      if (!rawJson) return [];
+      if (currentTab === 'carts') {
+        const carts = rawJson.carts || [];
+        return carts.filter(c => !EXCLUDED_CART_IDS.has(String(c.cart_id)) && !c.cart_name.includes("8台"));
+      } else {
+        return rawJson.venues || [];
+      }
+    }
+
+    function switchTab(tab) {
+      if (currentTab === tab) return;
+      currentTab = tab;
+
+      document.getElementById('tab-carts').classList.toggle('active', tab === 'carts');
+      document.getElementById('tab-venues').classList.toggle('active', tab === 'venues');
+
+      const prevDate = document.getElementById('date-select').value;
+      parseEipCarts(getVisibleItems());
+      initDateDropdown(prevDate);
+      renderMatrix();
     }
 
     async function loadData() {
@@ -531,7 +593,7 @@
         document.getElementById('sync-status').innerText =
           `LAST SYNC: ${rawJson.last_updated} ｜ 系統狀態：${isOk ? '連線正常 (ACTIVE)' : '同步異常 (ALERT)'}`;
 
-        parseEipCarts(getVisibleCarts());
+        parseEipCarts(getVisibleItems());
         initDateDropdown();
         renderMatrix();
       } catch (e) {
@@ -675,7 +737,7 @@
       };
     }
 
-    function initDateDropdown() {
+    function initDateDropdown(preferredDate = '') {
       const select = document.getElementById('date-select');
       select.innerHTML = '';
 
@@ -689,7 +751,9 @@
       let defaultIndex = 0;
 
       allDates.forEach((d, idx) => {
-        if (d.startsWith(todayPrefix + ' ') || d === todayPrefix) {
+        if (preferredDate && d === preferredDate) {
+          defaultIndex = idx;
+        } else if (!preferredDate && (d.startsWith(todayPrefix + ' ') || d === todayPrefix)) {
           defaultIndex = idx;
         }
         select.innerHTML += `<option value="${d}">${d}</option>`;
@@ -708,8 +772,15 @@
     }
 
     function renderMatrix() {
-      const carts = getVisibleCarts();
-      if (carts.length === 0) return;
+      const carts = getVisibleItems();
+      if (carts.length === 0) {
+        document.getElementById('matrix-head').innerHTML = '';
+        document.getElementById('matrix-foot').innerHTML = '';
+        document.getElementById('matrix-body').innerHTML =
+          `<tr><td style="padding: 36px; color: #7dd3fc;">目前此頁籤尚無場地資料，請確認 scraper.py 已執行最新同步。</td></tr>`;
+        document.getElementById('daily-summary').innerText = 'NO DATA';
+        return;
+      }
 
       const selectedDate = document.getElementById('date-select').value;
       const keyword = document.getElementById('teacher-search').value.trim();
@@ -717,7 +788,7 @@
       const headerRowHtml = `
         <tr>
           <th class="time-corner-left">節次</th>
-          ${carts.map(c => `<th>${formatCartHeader(c.cart_name)}</th>`).join('')}
+          ${carts.map(c => `<th title="${c.cart_name}">${formatCartHeader(c.cart_name)}</th>`).join('')}
           <th class="time-corner-right">節次</th>
         </tr>
       `;
@@ -765,8 +836,9 @@
         `;
       }).join('');
 
+      const tabLabel = currentTab === 'carts' ? '平板車' : '專科教室';
       document.getElementById('daily-summary').innerText = selectedDate
-        ? `📅 ${selectedDate} ｜ 已預約：${bookedSlots} 節`
+        ? `📅 ${selectedDate} ｜ ${tabLabel}已預約：${bookedSlots} 節`
         : 'NO DATA';
     }
 
