@@ -292,7 +292,8 @@
       height: 92px;
     }
 
-    thead th {
+    /* 上方與下方表頭：平板車編號 */
+    thead th, tfoot th {
       background: linear-gradient(180deg, rgba(15, 35, 68, 0.95), rgba(9, 20, 42, 0.98));
       color: var(--cyan);
       font-weight: 700;
@@ -300,8 +301,15 @@
       padding: 12px 6px;
       height: 48px;
       letter-spacing: 0.5px;
-      border-bottom: 2px solid rgba(0, 240, 255, 0.35);
       white-space: nowrap;
+    }
+
+    thead th {
+      border-bottom: 2px solid rgba(0, 240, 255, 0.35);
+    }
+
+    tfoot th {
+      border-top: 2px solid rgba(0, 240, 255, 0.35);
     }
 
     th.time-corner-left, td.time-col-left {
@@ -478,6 +486,7 @@
         <tbody id="matrix-body">
           <tr><td style="padding: 30px; color: #7dd3fc;">正在載入戰情矩陣資料...</td></tr>
         </tbody>
+        <tfoot id="matrix-foot"></tfoot>
       </table>
     </div>
   </div>
@@ -705,14 +714,16 @@
       const selectedDate = document.getElementById('date-select').value;
       const keyword = document.getElementById('teacher-search').value.trim();
 
-      const thead = document.getElementById('matrix-head');
-      thead.innerHTML = `
+      const headerRowHtml = `
         <tr>
           <th class="time-corner-left">節次</th>
           ${carts.map(c => `<th>${formatCartHeader(c.cart_name)}</th>`).join('')}
           <th class="time-corner-right">節次</th>
         </tr>
       `;
+
+      document.getElementById('matrix-head').innerHTML = headerRowHtml;
+      document.getElementById('matrix-foot').innerHTML = headerRowHtml;
 
       const tbody = document.getElementById('matrix-body');
       const dayBookings = structuredData[selectedDate] || {};
