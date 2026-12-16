@@ -34,7 +34,7 @@ def fetch_eip_borrow_data():
             debug_info["http_status"] = response.status if response else "no_response"
             debug_info["page_title"] = page.title()
 
-            # 最多嘗試 5 次（避免單次驗證碼辨識誤差）
+            # 最多嘗試 5 次
             for attempt in range(1, 6):
                 captcha_img = page.locator('#imgCAPTCHA')
                 captcha_img.wait_for(state="visible", timeout=10000)
@@ -44,7 +44,7 @@ def fetch_eip_borrow_data():
                 captcha_text = ocr.classification(img_bytes).strip()
                 ocr_tried.append(f"第{attempt}次:{captcha_text}")
 
-                # 填入新的欄位 ID
+                # 填入帳號、密碼、驗證碼
                 page.locator('#txtUSER').fill(EIP_USER)
                 page.locator('#txtPSW').fill(EIP_PASS)
                 page.locator('#txtCAPTCHA').fill(captcha_text)
@@ -53,14 +53,14 @@ def fetch_eip_borrow_data():
                 dialog_msg = []
                 page.once("dialog", lambda dialog: (dialog_msg.append(dialog.message), dialog.accept()))
 
-                # 點擊送出按鈕（若找不到 submit 按鈕則直接在驗證碼框按 Enter）
-                submit_btn = page.locator('input[type="submit"], button[type="submit"], input[type="image"]')
-                if submit_btn.count() > 0:
-                    submit_btn.first.click()
-                else:
-                    page.locator('#txtCAPTCHA').press("Enter")
-
-                page.wait_for_timeout(3000)
+                # 精準點擊你查到的登入按鈕 #btnLOGIN
+                page.locator('#btnLOGIN').click()
+                
+                # 等待頁面跳轉或載入完成
+                try:
+                    page.wait_for_load_state("networkidle", timeout=8000)
+                except:
+                    page.wait_for_timeout(3000)
 
                 # 檢查是否已跳離 login.aspx
                 if "login.aspx" not in page.url.lower():
@@ -68,7 +68,15 @@ def fetch_eip_borrow_data():
                     page.screenshot(path="login_success.png")
                     break
                 else:
-                    error_msg = f"第{attempt}次登入停留原頁 (提示: {''.join(dialog_msg)})"
+                    # 嘗試讀取網頁上的紅色錯誤提示文字（若非 alert 彈窗）
+                    page_text = page.locator('body').inner_text()
+                    hint = ""
+                    for keyword in ["驗證碼錯誤", "密碼錯誤", "帳號錯誤", "失敗", "不正確"]:
+                        if keyword in page_text:
+                            hint = keyword
+                            break
+                    
+                    error_msg = f"第{attempt}次登入停留原頁 (彈窗:{''.join(dialog_msg)} / 頁面提示:{hint})"
                     page.screenshot(path=f"retry_{attempt}.png")
                     page.reload(wait_until="domcontentloaded")
                     page.wait_for_timeout(2000)
@@ -77,7 +85,7 @@ def fetch_eip_borrow_data():
             # 登入成功後，後續在此讀取平板車借用資料
             # ==========================================
             if login_success:
-                pass
+                debug_info["after_login_title"] = page.title()
 
         except Exception as e:
             error_msg = str(e)
