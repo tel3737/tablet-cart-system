@@ -1,6 +1,8 @@
 {
-  "last_updated": "2026-12-16 09:27:26",
+  "last_updated": "2026-12-16 09:34:48",
   "login_status": "failed",
   "current_url": "https://eip.tyc.edu.tw/tyeip/login.aspx",
+  "ocr_log": [],
+  "error_message": "Locator.wait_for: Timeout 10000ms exceeded.\nCall log:\n  - waiting for locator(\"#login1_imgCaptcha\") to be visible\n",
   "records": []
 }
