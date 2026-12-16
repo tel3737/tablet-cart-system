@@ -3,65 +3,421 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>青埔國中 - 平板車借用即時查詢系統</title>
+  <title>青埔國中 - 平板車單日借用總覽系統</title>
   <style>
-    body { font-family: "Microsoft JhengHei", sans-serif; max-width: 900px; margin: 20px auto; padding: 0 15px; background: #f4f6f9; }
-    .card { background: white; padding: 20px; border-radius: 10px; box-shadow: 0 2px 8px rgba(0,0,0,0.1); }
-    .status-bar { display: flex; justify-content: space-between; align-items: center; margin-bottom: 15px; color: #555; font-size: 14px; }
-    table { width: 100%; border-collapse: collapse; margin-top: 10px; }
-    th, td { border: 1px solid #ddd; padding: 10px; text-align: center; }
-    th { background: #2c3e50; color: white; }
+    :root {
+      --primary: #1e3a8a;
+      --accent: #2563eb;
+      --free-bg: #ecfdf5;
+      --free-text: #047857;
+      --free-border: #a7f3d0;
+      --busy-bg: #fef2f2;
+      --busy-text: #b91c1c;
+      --busy-border: #fecaca;
+    }
+    body {
+      font-family: "Microsoft JhengHei", -apple-system, BlinkMacSystemFont, sans-serif;
+      max-width: 1200px;
+      margin: 20px auto;
+      padding: 0 15px;
+      background: #f1f5f9;
+      color: #1e293b;
+    }
+    .top-bar {
+      background: white;
+      padding: 20px 24px;
+      border-radius: 12px;
+      box-shadow: 0 2px 10px rgba(0,0,0,0.06);
+      margin-bottom: 20px;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 15px;
+    }
+    h1 {
+      margin: 0 0 6px 0;
+      font-size: 22px;
+      color: var(--primary);
+    }
+    .meta-info {
+      font-size: 13px;
+      color: #64748b;
+    }
+    .controls {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+    select, input, button {
+      padding: 8px 12px;
+      border-radius: 8px;
+      border: 1px solid #cbd5e1;
+      font-size: 15px;
+      font-family: inherit;
+    }
+    select {
+      font-weight: bold;
+      color: var(--primary);
+      background: #f8fafc;
+      cursor: pointer;
+    }
+    button {
+      background: var(--accent);
+      color: white;
+      border: none;
+      cursor: pointer;
+      font-weight: 500;
+      transition: background 0.15s;
+    }
+    button:hover { background: #1d4ed8; }
+    button.nav-btn {
+      background: #e2e8f0;
+      color: #334155;
+      padding: 8px 12px;
+    }
+    button.nav-btn:hover { background: #cbd5e1; }
+    .legend {
+      display: flex;
+      gap: 16px;
+      font-size: 13px;
+      margin-bottom: 12px;
+      align-items: center;
+    }
+    .badge {
+      display: inline-block;
+      padding: 3px 10px;
+      border-radius: 6px;
+      font-weight: bold;
+      font-size: 13px;
+    }
+    .badge-free { background: var(--free-bg); color: var(--free-text); border: 1px solid var(--free-border); }
+    .badge-busy { background: var(--busy-bg); color: var(--busy-text); border: 1px solid var(--busy-border); }
+    .table-wrapper {
+      background: white;
+      border-radius: 12px;
+      box-shadow: 0 2px 10px rgba(0,0,0,0.06);
+      overflow-x: auto;
+      padding: 16px;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      min-width: 820px;
+    }
+    th, td {
+      border: 1px solid #e2e8f0;
+      padding: 10px 8px;
+      text-align: center;
+      vertical-align: middle;
+    }
+    th {
+      background: #1e293b;
+      color: white;
+      font-weight: bold;
+      font-size: 14px;
+      white-space: nowrap;
+    }
+    th.cart-col {
+      text-align: left;
+      padding-left: 14px;
+      min-width: 175px;
+      position: sticky;
+      left: 0;
+      z-index: 2;
+      background: #1e293b;
+    }
+    td.cart-name {
+      text-align: left;
+      padding-left: 14px;
+      font-weight: bold;
+      color: #0f172a;
+      background: #f8fafc;
+      position: sticky;
+      left: 0;
+      z-index: 1;
+      white-space: nowrap;
+    }
+    .cell-free {
+      background: var(--free-bg);
+      color: var(--free-text);
+      font-size: 13px;
+    }
+    .cell-busy {
+      background: var(--busy-bg);
+      color: var(--busy-text);
+      font-weight: bold;
+      font-size: 14px;
+    }
+    .cell-highlight {
+      outline: 3px solid #eab308;
+      background: #fef9c3 !important;
+      color: #854d0e !important;
+    }
+    details {
+      margin-top: 24px;
+      background: white;
+      padding: 12px 16px;
+      border-radius: 8px;
+      font-size: 13px;
+      color: #475569;
+    }
+    summary { cursor: pointer; font-weight: bold; }
+    pre {
+      background: #f8fafc;
+      padding: 10px;
+      border-radius: 6px;
+      overflow-x: auto;
+      max-height: 300px;
+    }
   </style>
 </head>
 <body>
-  <div class="card">
-    <h2>📱 平板車借用即時查詢系統</h2>
-    <div class="status-bar">
-      <span id="update-time">資料載入中...</span>
-      <button onclick="loadData()">🔄 重新整理</button>
+
+  <div class="top-bar">
+    <div>
+      <h1>📱 青埔國中 平板車單日借用總覽</h1>
+      <div class="meta-info" id="sync-status">正在載入最新資料...</div>
     </div>
-    <table>
-      <thead>
-        <tr>
-          <th>日期 / 週次</th>
-          <th>節次</th>
-          <th>平板車編號</th>
-          <th>借用教師 / 班級</th>
-          <th>狀態</th>
-        </tr>
-      </thead>
-      <tbody id="table-body">
-        <tr><td colspan="5">正在讀取最新借用資料...</td></tr>
+
+    <div class="controls">
+      <button class="nav-btn" onclick="shiftDate(-1)" title="前一天">◀ 前一日</button>
+      <select id="date-select" onchange="renderMatrix()"></select>
+      <button class="nav-btn" onclick="shiftDate(1)" title="後一天">後一日 ▶</button>
+      <input type="text" id="teacher-search" placeholder="搜尋教師姓名..." oninput="renderMatrix()" style="width: 140px;">
+      <button onclick="loadData()">🔄 立即更新</button>
+    </div>
+  </div>
+
+  <div class="legend">
+    <span>圖例說明：</span>
+    <span class="badge badge-free">可借用（空車）</span>
+    <span class="badge badge-busy">已預約（顯示借用教師）</span>
+  </div>
+
+  <div class="table-wrapper">
+    <table id="matrix-table">
+      <thead id="matrix-head"></thead>
+      <tbody id="matrix-body">
+        <tr><td>資料讀取中，請稍候...</td></tr>
       </tbody>
     </table>
   </div>
 
+  <details>
+    <summary>檢視原始抓取資料（除錯用）</summary>
+    <pre id="raw-debug"></pre>
+  </details>
+
   <script>
+    let rawJson = null;
+    // structuredData[dateStr][cartId][periodStr] = "教師姓名"
+    let structuredData = {};
+    let allDates = [];
+    const DEFAULT_PERIODS = ["早自習", "第一節", "第二節", "第三節", "第四節", "午休", "第五節", "第六節", "第七節", "第八節"];
+    let activePeriods = [];
+
     async function loadData() {
       try {
-        // 加上時間戳記避免瀏覽器快取舊資料
         const res = await fetch('data.json?t=' + new Date().getTime());
-        const data = await res.json();
-        document.getElementById('update-time').innerText = `最後同步時間：${data.last_updated} (連線狀態: ${data.login_status})`;
-        
-        const tbody = document.getElementById('table-body');
-        if (!data.records || data.records.length === 0) {
-          tbody.innerHTML = '<tr><td colspan="5">目前尚無借用紀錄或等待首次同步</td></tr>';
-          return;
-        }
-        tbody.innerHTML = data.records.map(r => `
-          <tr>
-            <td>${r.date}</td>
-            <td>${r.period}</td>
-            <td>${r.cart}</td>
-            <td>${r.teacher} (${r.className})</td>
-            <td>${r.status}</td>
-          </tr>
-        `).join('');
+        rawJson = await res.json();
+
+        document.getElementById('sync-status').innerText =
+          `最後同步時間：${rawJson.last_updated} ｜ 連線狀態：${rawJson.login_status === 'success' ? '✅ 正常' : '⚠️ 異常'}`;
+        document.getElementById('raw-debug').innerText = JSON.stringify(rawJson.carts, null, 2);
+
+        parseAllCarts(rawJson.carts || []);
+        initDateDropdown();
+        renderMatrix();
       } catch (e) {
-        document.getElementById('update-time').innerText = '尚未產生 data.json，請先執行一次 GitHub Actions';
+        document.getElementById('sync-status').innerText = '讀取 data.json 失敗，請確認 GitHub Actions 是否已執行。';
       }
     }
+
+    // 智慧解析器：相容「週課表矩陣」與「日期條列式」兩種表格結構
+    function parseAllCarts(carts) {
+      structuredData = {};
+      const dateSet = new Set();
+      const periodSet = new Set();
+
+      // 日期正規表達式，例如 12/16 或 12/16 (三) 或 2026/12/16
+      const dateRegex = /(\d{1,2}\/\d{1,2}(?:\s*\([一二三四五六日]\))?)/;
+
+      carts.forEach(cart => {
+        const cId = cart.cart_id;
+        if (!cart.raw_tables || cart.raw_tables.length === 0) return;
+
+        // 挑選包含最多「節」字的表格作為主資料表
+        let bestTable = cart.raw_tables[0];
+        let maxScore = -1;
+        cart.raw_tables.forEach(tbl => {
+          const str = JSON.stringify(tbl);
+          const score = (str.match(/節/g) || []).length;
+          if (score > maxScore) {
+            maxScore = score;
+            bestTable = tbl;
+          }
+        });
+
+        // 情況 A：第一列（標題列）包含多個日期（橫向日期矩陣）
+        const headerRow = bestTable[0] || [];
+        const colDateMap = {};
+        headerRow.forEach((cell, colIdx) => {
+          const m = cell.match(dateRegex);
+          if (m) {
+            colDateMap[colIdx] = m[1].replace(/\s+/g, ' ').trim();
+            dateSet.add(colDateMap[colIdx]);
+          }
+        });
+
+        if (Object.keys(colDateMap).length > 0) {
+          // 橫向日期矩陣解析
+          for (let r = 1; r < bestTable.length; r++) {
+            const row = bestTable[r];
+            const periodName = normalizePeriod(row[0] || '');
+            if (!periodName) continue;
+            periodSet.add(periodName);
+
+            Object.entries(colDateMap).forEach(([colIdx, dStr]) => {
+              const cellVal = (row[colIdx] || '').trim();
+              if (cellVal && cellVal !== '-' && cellVal !== '無' && !cellVal.includes('可預約')) {
+                setBooking(dStr, cId, periodName, cleanTeacherName(cellVal));
+              }
+            });
+          }
+        } else {
+          // 情況 B：直向條列式（例如某列出現 "12/16 (三) 預約"，接著列出 "第一節 | 連崇盟"）
+          let currentDate = null;
+          bestTable.forEach(row => {
+            const joined = row.join(' ');
+            const m = joined.match(dateRegex);
+            if (m) {
+              currentDate = m[1].replace(/\s+/g, ' ').trim();
+              dateSet.add(currentDate);
+            }
+            if (currentDate && row.length >= 2) {
+              const pName = normalizePeriod(row[0]);
+              const teacher = cleanTeacherName(row[1]);
+              if (pName && teacher) {
+                periodSet.add(pName);
+                setBooking(currentDate, cId, pName, teacher);
+              }
+            }
+          });
+        }
+      });
+
+      // 整理日期排序
+      allDates = Array.from(dateSet).sort((a, b) => {
+        const [m1, d1] = a.split(' ')[0].split('/').map(Number);
+        const [m2, d2] = b.split(' ')[0].split('/').map(Number);
+        return m1 !== m2 ? m1 - m2 : d1 - d2;
+      });
+
+      // 如果有偵測到節次，依照標準順序排列；否則顯示預設第1~8節
+      if (periodSet.size > 0) {
+        activePeriods = DEFAULT_PERIODS.filter(p => periodSet.has(p));
+        // 若有非預設名稱的節次也一併加入
+        periodSet.forEach(p => { if (!activePeriods.includes(p)) activePeriods.push(p); });
+      } else {
+        activePeriods = ["第一節", "第二節", "第三節", "第四節", "第五節", "第六節", "第七節", "第八節"];
+      }
+    }
+
+    function normalizePeriod(raw) {
+      const s = raw.replace(/\s+/g, '');
+      if (s.includes('早')) return '早自習';
+      if (s.includes('午')) return '午休';
+      const map = {'1':'第一節','一':'第一節','2':'第二節','二':'第二節','3':'第三節','三':'第三節',
+                   '4':'第四節','四':'第四節','5':'第五節','五':'第五節','6':'第六節','六':'第六節',
+                   '7':'第七節','七':'第七節','8':'第八節','八':'第八節'};
+      for (const [k, v] of Object.entries(map)) {
+        if (s.includes(k)) return v;
+      }
+      return '';
+    }
+
+    function cleanTeacherName(raw) {
+      return raw.replace(/預約|已借用|教師[:：]?/g, '').replace(/\n+/g, ' ').trim();
+    }
+
+    function setBooking(dateStr, cartId, period, teacher) {
+      if (!structuredData[dateStr]) structuredData[dateStr] = {};
+      if (!structuredData[dateStr][cartId]) structuredData[dateStr][cartId] = {};
+      structuredData[dateStr][cartId][period] = teacher;
+    }
+
+    function initDateDropdown() {
+      const select = document.getElementById('date-select');
+      select.innerHTML = '';
+
+      if (allDates.length === 0) {
+        select.innerHTML = '<option value="">目前無預約日期資料</option>';
+        return;
+      }
+
+      // 取得今天日期 (M/D 格式) 以便自動預設選中今天
+      const today = new Date();
+      const todayPrefix = `${today.getMonth() + 1}/${today.getDate()}`;
+      let defaultIndex = 0;
+
+      allDates.forEach((d, idx) => {
+        if (d.startsWith(todayPrefix)) defaultIndex = idx;
+        select.innerHTML += `<option value="${d}">${d}</option>`;
+      });
+
+      select.selectedIndex = defaultIndex;
+    }
+
+    function shiftDate(offset) {
+      const select = document.getElementById('date-select');
+      const nextIdx = select.selectedIndex + offset;
+      if (nextIdx >= 0 && nextIdx < select.options.length) {
+        select.selectedIndex = nextIdx;
+        renderMatrix();
+      }
+    }
+
+    function renderMatrix() {
+      if (!rawJson || !rawJson.carts) return;
+      const selectedDate = document.getElementById('date-select').value;
+      const keyword = document.getElementById('teacher-search').value.trim();
+
+      // 1. 建立表頭（第一欄：平板車名稱，後續欄位：各節次）
+      const thead = document.getElementById('matrix-head');
+      thead.innerHTML = `
+        <tr>
+          <th class="cart-col">平板車編號 / 名稱</th>
+          ${activePeriods.map(p => `<th>${p}</th>`).join('')}
+        </tr>
+      `;
+
+      // 2. 建立每一台平板車的橫列
+      const tbody = document.getElementById('matrix-body');
+      const dayBookings = structuredData[selectedDate] || {};
+
+      tbody.innerHTML = rawJson.carts.map(cart => {
+        const cartBookings = dayBookings[cart.cart_id] || {};
+        const cells = activePeriods.map(period => {
+          const teacher = cartBookings[period];
+          if (teacher) {
+            const isHighlight = keyword && teacher.includes(keyword);
+            return `<td class="cell-busy ${isHighlight ? 'cell-highlight' : ''}">${teacher}</td>`;
+          } else {
+            return `<td class="cell-free">可借用</td>`;
+          }
+        }).join('');
+
+        return `
+          <tr>
+            <td class="cart-name">${cart.cart_name}</td>
+            ${cells}
+          </tr>
+        `;
+      }).join('');
+    }
+
     loadData();
   </script>
 </body>
