@@ -1,0 +1,300 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>QPJH // 平板車調度與電量雙視窗戰情中心</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@500;700&family=Orbitron:wght@600;800&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg-deep: #050b14;
+      --bg-panel: #0a1428;
+      --border-glow: rgba(0, 240, 255, 0.35);
+      --cyan: #00f0ff;
+      --green-neon: #00ff9d;
+      --text-main: #e2e8f0;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      background-color: var(--bg-deep);
+      font-family: "Noto Sans TC", "Microsoft JhengHei", sans-serif;
+      color: var(--text-main);
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+
+    /* 頂部精簡戰情控制列 */
+    .top-hud {
+      height: 48px;
+      background: linear-gradient(90deg, #071124, #0d1d3a, #071124);
+      border-bottom: 1px solid var(--border-glow);
+      padding: 0 16px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-shrink: 0;
+      z-index: 10;
+    }
+
+    .hud-title {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 16px;
+      font-weight: 700;
+      color: #ffffff;
+      letter-spacing: 1px;
+      text-shadow: 0 0 10px rgba(0, 240, 255, 0.45);
+      white-space: nowrap;
+    }
+
+    .hud-badge {
+      font-family: "Orbitron", sans-serif;
+      font-size: 10px;
+      padding: 2px 7px;
+      border-radius: 4px;
+      background: rgba(0, 240, 255, 0.12);
+      border: 1px solid var(--cyan);
+      color: var(--cyan);
+      letter-spacing: 1px;
+    }
+
+    .hud-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .hud-btn {
+      background: rgba(0, 240, 255, 0.12);
+      border: 1px solid rgba(0, 240, 255, 0.45);
+      color: #ffffff;
+      padding: 5px 11px;
+      border-radius: 6px;
+      font-size: 12px;
+      font-weight: 700;
+      font-family: inherit;
+      cursor: pointer;
+      transition: all 0.15s;
+      white-space: nowrap;
+    }
+
+    .hud-btn:hover {
+      background: var(--cyan);
+      color: #050b14;
+      box-shadow: 0 0 12px rgba(0, 240, 255, 0.55);
+    }
+
+    /* 雙視窗主容器 */
+    .split-workspace {
+      flex: 1;
+      display: flex;
+      width: 100%;
+      height: calc(100% - 48px);
+      position: relative;
+    }
+
+    .pane {
+      height: 100%;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      background: var(--bg-deep);
+    }
+
+    .pane-left {
+      width: 62%;
+    }
+
+    .pane-right {
+      width: 38%;
+    }
+
+    /* 視窗小標題列 */
+    .pane-bar {
+      height: 28px;
+      background: #081226;
+      border-bottom: 1px solid rgba(0, 240, 255, 0.2);
+      padding: 0 12px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 12px;
+      color: #7dd3fc;
+      flex-shrink: 0;
+    }
+
+    .pane-bar a {
+      color: var(--cyan);
+      text-decoration: none;
+      font-size: 11px;
+    }
+
+    .pane-bar a:hover {
+      text-decoration: underline;
+    }
+
+    iframe {
+      width: 100%;
+      flex: 1;
+      border: none;
+      background: #050b14;
+    }
+
+    /* 中央可拖曳分隔條 */
+    .resizer {
+      width: 6px;
+      height: 100%;
+      background: #0d1f3d;
+      border-left: 1px solid rgba(0, 240, 255, 0.25);
+      border-right: 1px solid rgba(0, 240, 255, 0.25);
+      cursor: col-resize;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      transition: background 0.15s;
+      user-select: none;
+    }
+
+    .resizer:hover, .resizer.dragging {
+      background: var(--cyan);
+      box-shadow: 0 0 12px var(--cyan);
+    }
+
+    .resizer::after {
+      content: "⋮";
+      color: var(--cyan);
+      font-size: 14px;
+      font-weight: bold;
+    }
+
+    .resizer:hover::after {
+      color: #050b14;
+    }
+
+    /* 拖曳時防止 iframe 吃掉滑鼠事件 */
+    .iframe-shield {
+      display: none;
+      position: fixed;
+      inset: 0;
+      z-index: 999;
+      cursor: col-resize;
+    }
+
+    /* 窄螢幕自動改為上下並排 */
+    @media (max-width: 900px) {
+      html, body {
+        overflow: auto;
+        height: auto;
+      }
+      .split-workspace {
+        flex-direction: column;
+        height: auto;
+      }
+      .pane-left, .pane-right {
+        width: 100% !important;
+        height: 85vh;
+      }
+      .resizer {
+        display: none;
+      }
+    }
+  </style>
+</head>
+<body>
+
+  <header class="top-hud">
+    <div class="hud-title">
+      <span>青埔國中 平板車綜合監控看板</span>
+      <span class="hud-badge">DUAL // HUD</span>
+    </div>
+
+    <div class="hud-actions">
+      <button class="hud-btn" onclick="setRatio(62)" title="左側調度表較寬">比例 6:4</button>
+      <button class="hud-btn" onclick="setRatio(50)" title="左右各半">比例 5:5</button>
+      <button class="hud-btn" onclick="reloadBoth()">⚡ 雙視窗同步刷新</button>
+    </div>
+  </header>
+
+  <main class="split-workspace" id="workspace">
+    <!-- 左側視窗：平板車調度戰情系統 -->
+    <section class="pane pane-left" id="pane-left">
+      <div class="pane-bar">
+        <span>📋 平板車借用調度表</span>
+        <a href="https://tel3737.github.io/tablet-cart-system/" target="_blank">新分頁開啟 ↗</a>
+      </div>
+      <iframe id="frame-left" src="https://tel3737.github.io/tablet-cart-system/" title="平板車調度戰情系統"></iframe>
+    </section>
+
+    <!-- 中央可拖曳分隔條 -->
+    <div class="resizer" id="resizer" title="左右拖曳調整視窗寬度"></div>
+
+    <!-- 右側視窗：iPad 電量監控系統 -->
+    <section class="pane pane-right" id="pane-right">
+      <div class="pane-bar">
+        <span>🔋 平板車電量狀態監控</span>
+        <a href="https://tel3737.github.io/ipad-battery-monitor/" target="_blank">新分頁開啟 ↗</a>
+      </div>
+      <iframe id="frame-right" src="https://tel3737.github.io/ipad-battery-monitor/" title="iPad 電量監控系統"></iframe>
+    </section>
+  </main>
+
+  <div class="iframe-shield" id="shield"></div>
+
+  <script>
+    const resizer = document.getElementById('resizer');
+    const paneLeft = document.getElementById('pane-left');
+    const paneRight = document.getElementById('pane-right');
+    const workspace = document.getElementById('workspace');
+    const shield = document.getElementById('shield');
+
+    let isDragging = false;
+
+    resizer.addEventListener('mousedown', () => {
+      isDragging = true;
+      resizer.classList.add('dragging');
+      shield.style.display = 'block';
+    });
+
+    document.addEventListener('mousemove', (e) => {
+      if (!isDragging) return;
+      const rect = workspace.getBoundingClientRect();
+      let leftPercent = ((e.clientX - rect.left) / rect.width) * 100;
+      leftPercent = Math.max(25, Math.min(75, leftPercent));
+      setRatio(leftPercent);
+    });
+
+    document.addEventListener('mouseup', () => {
+      if (!isDragging) return;
+      isDragging = false;
+      resizer.classList.remove('dragging');
+      shield.style.display = 'none';
+    });
+
+    function setRatio(leftPercent) {
+      paneLeft.style.width = leftPercent + '%';
+      paneRight.style.width = (100 - leftPercent) + '%';
+    }
+
+    function reloadBoth() {
+      const fLeft = document.getElementById('frame-left');
+      const fRight = document.getElementById('frame-right');
+      fLeft.src = 'https://tel3737.github.io/tablet-cart-system/?t=' + new Date().getTime();
+      fRight.src = 'https://tel3737.github.io/ipad-battery-monitor/?t=' + new Date().getTime();
+    }
+  </script>
+</body>
+</html>
