@@ -1,11 +1,14 @@
 import os
+import re
 import json
 from datetime import datetime, timezone, timedelta
+from bs4 import BeautifulSoup
 from playwright.sync_api import sync_playwright
 import ddddocr
 
 EIP_USER = os.environ.get("EIP_USERNAME")
 EIP_PASS = os.environ.get("EIP_PASSWORD")
+CLASSTABLE_BASE = "http://classtable.qpjh.tyc.edu.tw/classtable/"
 
 TABLET_CARTS = [
     {"id": "14", "name": "平板 iPad - A車"},
@@ -20,13 +23,11 @@ TABLET_CARTS = [
 ]
 
 def extract_tables_from_frame(frame):
-    """從框架中擷取包含日期或預約資訊的表格"""
     return frame.evaluate("""() => {
         const results = [];
         const tables = Array.from(document.querySelectorAll('table'));
         for (const tbl of tables) {
             const txt = tbl.innerText || '';
-            // 只要包含「節」、「預約」或「月/日 (星期)」格式（如 12/16 (三)）就納入
             if (txt.includes('節') || txt.includes('預約') || /\\d{1,2}\\/\\d{1,2}\\s*\\([一二三四五六日]\\)/.test(txt)) {
                 const rows = Array.from(tbl.querySelectorAll('tr')).map(tr => 
                     Array.from(tr.querySelectorAll('th, td')).map(cell => cell.innerText.trim())
@@ -39,8 +40,166 @@ def extract_tables_from_frame(frame):
         return results;
     }""")
 
+def collect_borrowed_teachers(carts_data):
+    """從抓到的平板車預約資料中，萃取出所有借用教師姓名（不重複）"""
+    teachers = set()
+    date_header_re = re.compile(r'^(\d{1,2}/\d{1,2}\s*\([一二三四五六日]\))')
+    period_re = re.compile(r'^(晨間|早自習|早修|午餐|午膳|午休|第[一二三四五六七八1-8]節)$')
+
+    for cart in carts_data:
+        for tbl in cart.get("raw_tables", []):
+            for row in tbl:
+                for cell in row:
+                    if not cell:
+                        continue
+                    trimmed = cell.strip()
+                    m = date_header_re.match(trimmed)
+                    if m:
+                        lines = [
+                            re.sub(r'[\t\u00A0]+', ' ', line).strip()
+                            for line in trimmed.splitlines()
+                        ]
+                        lines = [l for l in lines if l and m.group(1) not in l and l != '預約']
+                        for i in range(len(lines)):
+                            if period_re.match(lines[i].replace(' ', '')):
+                                if i + 1 < len(lines) and not period_re.match(lines[i + 1].replace(' ', '')):
+                                    t_name = re.sub(r'^預約\s*', '', lines[i + 1]).strip()
+                                    if t_name:
+                                        teachers.add(t_name)
+    return list(teachers)
+
+def fetch_classtable_for_teachers(context, teacher_names):
+    """前往學校課表網站，建立 Session 並抓取指定教師的各週課表"""
+    teacher_schedules = {}
+    if not teacher_names:
+        return teacher_schedules
+
+    page = context.new_page()
+    try:
+        # 1. 進入課表首頁取得 ASP Session Cookie
+        page.goto(CLASSTABLE_BASE, wait_until="domcontentloaded", timeout=20000)
+        page.wait_for_timeout(1500)
+
+        # 讀取首頁 HTML（Big5 解碼）以解析教師代碼、目前學期與週次對照表
+        # Playwright 的 page.content() 會自動依網頁編碼解碼成 UTF-8
+        index_html = page.content()
+        soup = BeautifulSoup(index_html, "html.parser")
+
+        # 建立「教師姓名 -> 代碼」對照表（例如 "陳令家" -> "076"）
+        teacher_code_map = {}
+        for opt in soup.find_all("option"):
+            txt = opt.get_text(strip=True)
+            val = opt.get("value", "").strip()
+            if "｜" in txt and val:
+                parts = txt.split("｜", 1)
+                name = parts[1].strip()
+                teacher_code_map[name] = val
+
+        # 取得目前預設學年度學期（例如 "115,1"）
+        yt_val = "115,1"
+        yt_select = soup.find("select", {"name": re.compile(r'yt|year', re.I)})
+        if yt_select:
+            selected_opt = yt_select.find("option", selected=True)
+            if selected_opt and selected_opt.get("value"):
+                yt_val = selected_opt.get("value")
+
+        # 解析所有週次與日期範圍，例如 "第16週(115.12.13～115.12.19)" -> weekno="16"
+        week_options = []
+        for opt in soup.find_all("option"):
+            txt = opt.get_text(strip=True)
+            val = opt.get("value", "").strip()
+            m = re.search(r'第(\d+)週\((\d+)\.(\d+)\.(\d+)[～~](\d+)\.(\d+)\.(\d+)\)', txt)
+            if m and val:
+                week_options.append({
+                    "weekno": val,
+                    "start_md": (int(m.group(3)), int(m.group(4))),
+                    "end_md": (int(m.group(6)), int(m.group(7)))
+                })
+
+        # 找出今天所屬的週次（若無則預設抓第 16 週）
+        tz = timezone(timedelta(hours=8))
+        now = datetime.now(tz)
+        target_weekno = "16"
+        for w in week_options:
+            s_m, s_d = w["start_md"]
+            e_m, e_d = w["end_md"]
+            # 簡易比對月日區間
+            if (s_m, s_d) <= (now.month, now.day) <= (e_m, e_d):
+                target_weekno = w["weekno"]
+                break
+
+        # 2. 逐一抓取有借用平板車的老師課表
+        for t_name in teacher_names:
+            code = teacher_code_map.get(t_name)
+            if not code:
+                continue
+
+            url = f"{CLASSTABLE_BASE}down.asp?sqlstr={code}&type=teacher&class=week&weekno={target_weekno}&selArrange=L&selWindow=Left&yt={yt_val}"
+            page.goto(url, wait_until="domcontentloaded", timeout=15000)
+            page.wait_for_timeout(800)
+
+            tbl_html = page.content()
+            if "連線已中斷" in tbl_html:
+                # 若 Session 過期則重整首頁再試一次
+                page.goto(CLASSTABLE_BASE, wait_until="domcontentloaded")
+                page.wait_for_timeout(1000)
+                page.goto(url, wait_until="domcontentloaded")
+                page.wait_for_timeout(800)
+                tbl_html = page.content()
+
+            # 解析該位老師的週課表表格
+            t_soup = BeautifulSoup(tbl_html, "html.parser")
+            parsed_grid = {}  # parsed_grid["一"]["第一節"] = "705 生物"
+
+            for table in t_soup.find_all("table"):
+                rows = table.find_all("tr")
+                if len(rows) < 5:
+                    continue
+                # 尋找星期標題列（一、二、三、四、五）
+                header_cells = [c.get_text(" ", strip=True) for c in rows[0].find_all(["th", "td"])]
+                day_col_map = {}
+                for idx, h_txt in enumerate(header_cells):
+                    for d_char in ["一", "二", "三", "四", "五", "六", "日"]:
+                        if d_char in h_txt and len(h_txt) <= 4:
+                            day_col_map[idx] = d_char
+
+                if len(day_col_map) >= 5:
+                    for r in rows[1:]:
+                        cells = [c.get_text(" ", strip=True) for c in r.find_all(["th", "td"])]
+                        if not cells:
+                            continue
+                        row_label = "".join(cells[:2])  # 有些課表第一欄是時間、第二欄是節次
+                        p_match = re.search(r'(晨間|早自習|午餐|午休|第[一二三四五六七八1-8]節)', row_label)
+                        if p_match:
+                            p_std = p_match.group(1)
+                            num_map = {'1':'一','2':'二','3':'三','4':'四','5':'五','6':'六','7':'七','8':'八'}
+                            for k, v in num_map.items():
+                                p_std = p_std.replace(f"第{k}節", f"第{v}節")
+
+                            for col_idx, d_char in day_col_map.items():
+                                if col_idx < len(cells):
+                                    course_info = re.sub(r'\s+', ' ', cells[col_idx]).strip()
+                                    if course_info and course_info != p_std:
+                                        parsed_grid.setdefault(d_char, {})[p_std] = course_info
+                    if parsed_grid:
+                        break
+
+            teacher_schedules[t_name] = {
+                "code": code,
+                "weekno": target_weekno,
+                "schedule": parsed_grid
+            }
+
+    except Exception as e:
+        print("抓取課表時發生錯誤:", e)
+    finally:
+        page.close()
+
+    return teacher_schedules
+
 def fetch_eip_borrow_data():
     carts_data = []
+    teacher_schedules = {}
     error_msg = ""
     login_success = False
     ocr_tried = []
@@ -62,7 +221,6 @@ def fetch_eip_borrow_data():
             page.goto("https://eip.tyc.edu.tw/tyeip/login.aspx", wait_until="domcontentloaded", timeout=30000)
             page.wait_for_timeout(1500)
 
-            # 1. 登入流程（最多嘗試 5 次）
             for attempt in range(1, 6):
                 if "login.aspx" not in page.url.lower():
                     login_success = True
@@ -70,7 +228,6 @@ def fetch_eip_borrow_data():
 
                 captcha_img = page.locator('#imgCAPTCHA')
                 captcha_img.wait_for(state="visible", timeout=10000)
-                
                 img_bytes = captcha_img.screenshot()
                 captcha_text = ocr.classification(img_bytes).strip()
                 ocr_tried.append(f"第{attempt}次:{captcha_text}")
@@ -81,7 +238,6 @@ def fetch_eip_borrow_data():
 
                 dialog_msg = []
                 page.once("dialog", lambda dialog: (dialog_msg.append(dialog.message), dialog.accept()))
-
                 page.locator('#btnLOGIN').click()
 
                 try:
@@ -95,7 +251,6 @@ def fetch_eip_borrow_data():
                     page.reload(wait_until="domcontentloaded")
                     page.wait_for_timeout(1500)
 
-            # 2. 進入專科教室預約系統，依序查詢每台平板車
             if login_success:
                 menu_btn = page.locator('.ic_RoomReservation').first
                 menu_btn.wait_for(state="visible", timeout=15000)
@@ -107,7 +262,7 @@ def fetch_eip_borrow_data():
                     if f.locator('#ddlRoomList').count() > 0:
                         target_frame = f
                         break
-                
+
                 if not target_frame and len(context.pages) > 1:
                     page = context.pages[-1]
                     page.wait_for_load_state("domcontentloaded")
@@ -120,26 +275,19 @@ def fetch_eip_borrow_data():
                 if not target_frame:
                     raise Exception("找不到 #ddlRoomList 下拉選單")
 
-                # 依序查詢 9 台平板車（加入確認選中與重試機制）
                 for cart in TABLET_CARTS:
                     tables_data = []
-                    
-                    for retry in range(2):  # 若某台車沒抓到資料，自動重試 1 次
-                        # 確認下拉選單已切換為目標車號
+                    for retry in range(2):
                         target_frame.locator('#ddlRoomList').select_option(value=cart["id"])
                         page.wait_for_timeout(500)
-                        
-                        # 點擊查詢並等待網路請求與畫面穩定
                         target_frame.locator('#lnkSearch').click()
                         try:
                             page.wait_for_load_state("networkidle", timeout=10000)
                         except:
                             pass
-                        page.wait_for_timeout(2500)  # 確保 ASP.NET UpdatePanel 渲染完成
+                        page.wait_for_timeout(2500)
 
                         tables_data = extract_tables_from_frame(target_frame)
-                        
-                        # 確認抓到的內容確實有日曆表格，若有則跳出重試迴圈
                         if len(tables_data) > 0:
                             break
 
@@ -148,6 +296,10 @@ def fetch_eip_borrow_data():
                         "cart_name": cart["name"],
                         "raw_tables": tables_data
                     })
+
+                # 3. 萃取借用教師名單，前往課表系統抓取對應班級與科目
+                borrowed_teachers = collect_borrowed_teachers(carts_data)
+                teacher_schedules = fetch_classtable_for_teachers(context, borrowed_teachers)
 
         except Exception as e:
             error_msg = str(e)
@@ -161,6 +313,7 @@ def fetch_eip_borrow_data():
             "login_status": "success" if login_success else "failed",
             "ocr_log": ocr_tried,
             "error_message": error_msg,
+            "teacher_schedules": teacher_schedules,
             "carts": carts_data
         }
 
