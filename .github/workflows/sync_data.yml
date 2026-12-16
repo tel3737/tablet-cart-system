@@ -2,10 +2,9 @@ name: 同步 EIP 平板車借用資料
 
 on:
   schedule:
-    # 每 15 分鐘自動執行一次 (UTC時間，對應台灣上班時間 07:00~17:00)
-    - cron: '*/15 23,0-9 * * 1-5'
-  # 允許在 GitHub 網頁上手動點擊按鈕立即執行
-  workflow_dispatch:
+    # 台灣時間 08:00 (UTC 00:00) 與 12:00 (UTC 04:00) 各自動執行一次
+    - cron: '0 0,4 * * *'
+  workflow_dispatch: # 支援手動點擊立即執行
 
 permissions:
   contents: write
