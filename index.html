@@ -254,7 +254,7 @@
       padding: 6px 5px;
       text-align: center;
       vertical-align: middle;
-      height: 84px;
+      height: 92px;
     }
 
     thead th {
@@ -306,7 +306,7 @@
     .slot-empty {
       display: block;
       width: 100%;
-      height: 70px;
+      height: 78px;
       border-radius: 8px;
       background: rgba(0, 255, 157, 0.02);
       border: 1px dashed rgba(0, 240, 255, 0.1);
@@ -325,7 +325,7 @@
       justify-content: center;
       gap: 4px;
       width: 100%;
-      min-height: 70px;
+      min-height: 78px;
       padding: 6px 6px;
       border-radius: 8px;
       background: var(--rose-bg);
@@ -334,24 +334,26 @@
       transition: transform 0.15s;
     }
 
-    /* 班級代號：放大字體、正體字、獨立第一行呈現 */
-    .class-badge {
+    /* 第一行：班級代號（大幅放大字體、正體字、獨立一整行） */
+    .class-row {
       display: block;
-      width: 90%;
+      width: 94%;
       font-family: "Noto Sans TC", "Microsoft JhengHei", sans-serif;
       font-style: normal;
-      font-size: 18px;
+      font-size: 22px;
       font-weight: 900;
-      line-height: 1.2;
+      line-height: 1.25;
       color: #050b14;
       background: var(--cyan);
       padding: 2px 6px;
-      border-radius: 5px;
-      letter-spacing: 1px;
-      box-shadow: 0 0 10px rgba(0, 240, 255, 0.5);
+      border-radius: 6px;
+      letter-spacing: 1.5px;
+      box-shadow: 0 0 12px rgba(0, 240, 255, 0.55);
+      margin-bottom: 1px;
     }
 
-    .course-name {
+    /* 第二行：課程名稱 */
+    .course-row {
       display: block;
       width: 100%;
       font-size: 13px;
@@ -363,7 +365,8 @@
       white-space: nowrap;
     }
 
-    .teacher-name {
+    /* 第三行：教師姓名 */
+    .teacher-row {
       display: block;
       width: 100%;
       font-size: 13px;
@@ -379,7 +382,7 @@
       box-shadow: 0 0 16px rgba(255, 208, 0, 0.6) !important;
       transform: scale(1.04);
     }
-    .booking-highlight .teacher-name {
+    .booking-highlight .teacher-row {
       color: var(--amber-neon) !important;
     }
   </style>
@@ -553,6 +556,7 @@
         .trim();
     }
 
+    // 全面拆解班級代號（3位數字）與純淨課程名稱（移除括號與兼代輔註記）
     function getTeacherCourseInfo(teacherName, dateLabel, periodName) {
       if (!rawJson || !rawJson.teacher_schedules) return null;
       const tData = rawJson.teacher_schedules[teacherName];
@@ -572,30 +576,29 @@
         return null;
       }
 
-      const parts = rawCourse.split('/').map(s => s.trim()).filter(Boolean);
-      if (parts.length === 0) return null;
-
-      // 去除課程名稱後面的括號（如 (1)、(2)）以及兼、代、輔數字標記
-      let courseName = parts[0]
-        .replace(/[\(（][^\)）]*[\)）]/g, '')
-        .replace(/\s*(兼|代|輔)\d*\s*$/g, '')
-        .trim();
-
+      // 1. 直接從整串課表文字中提取 3 位數字班級代號（如 701, 805, 912）
       let classCode = "";
-
-      for (let i = 1; i < parts.length; i++) {
-        const numMatch = parts[i].match(/\b(\d{3})\b/);
-        if (numMatch) {
-          classCode = numMatch[1];
-          break;
-        }
+      const numMatch = rawCourse.match(/(?:^|[^\d])(\d{3})(?:[^\d]|$)/);
+      if (numMatch) {
+        classCode = numMatch[1];
       }
 
+      // 2. 將原始字串依 "/" 切開，過濾掉純括號註記、純數字班級後取得課程名稱
+      const parts = rawCourse
+        .split('/')
+        .map(s => s.trim())
+        .filter(s => s && !/^[\(（].*[\)）]$/.test(s) && s !== classCode);
+
+      let courseName = parts.length > 0 ? parts[0] : "";
+      courseName = courseName
+        .replace(/[\(（][^\)）]*[\)）]/g, '')
+        .replace(/\b\d{3}\b/g, '')
+        .replace(/\s*(兼|代|輔)\d*\s*/g, '')
+        .trim();
+
+      // 若沒有 3 位數字但有第二段（如「直播共學」），作為班級/地點顯示
       if (!classCode && parts.length > 1) {
-        const lastPart = parts[parts.length - 1];
-        if (!/^[\(（].*[\)）]$/.test(lastPart)) {
-          classCode = lastPart;
-        }
+        classCode = parts[1].replace(/[\(（][^\)）]*[\)）]/g, '').trim();
       }
 
       return {
@@ -669,25 +672,15 @@
             const searchTarget = `${teacher} ${classCode} ${courseName}`;
             const isMatch = keyword && searchTarget.includes(keyword);
 
-            if (classCode || courseName) {
-              return `
-                <td>
-                  <div class="booking-card ${isMatch ? 'booking-highlight' : ''}" title="${classCode} ${courseName} - ${teacher}">
-                    ${classCode ? `<span class="class-badge">${classCode}</span>` : ''}
-                    ${courseName ? `<span class="course-name">${courseName}</span>` : ''}
-                    <span class="teacher-name">${teacher}</span>
-                  </div>
-                </td>
-              `;
-            } else {
-              return `
-                <td>
-                  <div class="booking-card ${isMatch ? 'booking-highlight' : ''}">
-                    <span class="teacher-name">${teacher}</span>
-                  </div>
-                </td>
-              `;
-            }
+            return `
+              <td>
+                <div class="booking-card ${isMatch ? 'booking-highlight' : ''}" title="${classCode} ${courseName} - ${teacher}">
+                  ${classCode ? `<div class="class-row">${classCode}</div>` : ''}
+                  ${courseName ? `<div class="course-row">${courseName}</div>` : ''}
+                  <div class="teacher-row">${teacher}</div>
+                </div>
+              </td>
+            `;
           } else {
             return `<td><span class="slot-empty"></span></td>`;
           }
