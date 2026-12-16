@@ -71,16 +71,16 @@ def collect_borrowed_teachers(carts_data):
     return list(teachers)
 
 def parse_teacher_page_by_geometry(page):
-    """直接利用瀏覽器渲染後的真實畫面座標 (X, Y) 對齊星期欄位與節次，徹底免疫 rowspan/colspan 偏移"""
+    """利用瀏覽器渲染後的真實畫面座標 (X, Y) 對齊星期欄位與節次，並過濾全形空白"""
     raw_items = page.evaluate("""() => {
         const cells = Array.from(document.querySelectorAll('td, th'));
         const results = [];
         for (const el of cells) {
-            // 只取最底層的儲存格（內部不再包其他 td/th）
             if (el.querySelector('td, th')) continue;
             const rect = el.getBoundingClientRect();
             if (rect.width === 0 || rect.height === 0) continue;
-            const text = el.innerText.split('\\n').map(s => s.trim()).filter(Boolean).join(' / ');
+            // 清除全形空白 \u00A0 與多餘換行
+            const text = el.innerText.replace(/\\u00A0/g, ' ').split('\\n').map(s => s.trim()).filter(Boolean).join(' / ');
             if (!text) continue;
             results.push({
                 x: Math.round(rect.left + rect.width / 2),
@@ -94,10 +94,9 @@ def parse_teacher_page_by_geometry(page):
     }""")
 
     dow_chars = ["一", "二", "三", "四", "五", "六", "日"]
-    day_headers = []  # [{"dow": "三", "x": 450}, ...]
-    period_rows = []  # [{"period": "第一節", "top": 120, "bottom": 180}, ...]
+    day_headers = []
+    period_rows = []
 
-    # 1. 找出所有日期標題格（如 115.12.16）或星期標題格（如 星期三 / 三）
     for item in raw_items:
         clean = re.sub(r'[\s/]+', '', item["text"])
         dm = re.search(r'(\d{3})\.(\d{1,2})\.(\d{1,2})', clean)
@@ -110,12 +109,10 @@ def parse_teacher_page_by_geometry(page):
                 if clean in [d_char, f"星期{d_char}", f"週{d_char}"]:
                     day_headers.append({"dow": d_char, "x": item["x"], "priority": 1})
 
-    # 若有抓到具體日期標題（priority 2），優先只用日期標題（最準確）
     date_only_headers = [h for h in day_headers if h["priority"] == 2]
     if len(date_only_headers) >= 3:
         day_headers = date_only_headers
 
-    # 2. 找出所有節次標題格（記錄它們的垂直高度範圍 top ~ bottom）
     num_map = {'1':'一','2':'二','3':'三','4':'四','5':'五','6':'六','7':'七','8':'八'}
     for item in raw_items:
         clean = re.sub(r'[\s/]+', '', item["text"])
@@ -136,22 +133,20 @@ def parse_teacher_page_by_geometry(page):
                 "bottom": item["bottom"]
             })
 
-    # 3. 將所有課程儲存格依據中心點 (x, y) 精準歸位到對應的「星期」與「節次」
     parsed_grid = {}
     if not day_headers or not period_rows:
         return parsed_grid
 
     for item in raw_items:
-        txt = item["text"]
+        txt = item["text"].replace("\u00a0", "").strip()
         clean = re.sub(r'[\s/]+', '', txt)
-        # 排除標題格本身
-        if (re.search(r'\d{3}\.\d{1,2}\.\d{1,2}', clean) or
+        if (not clean or
+            re.search(r'\d{3}\.\d{1,2}\.\d{1,2}', clean) or
             re.match(r'^(晨間|早自習|午餐|午休|第[一二三四五六七八九1-9]節)$', clean) or
             clean in ["上", "下", "上午", "下午"] or
             "︴" in txt):
             continue
 
-        # 尋找 X 座標最接近的星期欄位（誤差容許 25px 以內）
         best_day = None
         min_dx = 26
         for h in day_headers:
@@ -160,7 +155,6 @@ def parse_teacher_page_by_geometry(page):
                 min_dx = dx
                 best_day = h["dow"]
 
-        # 尋找 Y 座標落在哪一個節次的 top ~ bottom 區間內
         best_period = None
         for pr in period_rows:
             if pr["top"] - 4 <= item["y"] <= pr["bottom"] + 4:
@@ -231,23 +225,36 @@ def fetch_classtable_for_teachers(context, teacher_names):
             if not code:
                 continue
 
-            url = f"{CLASSTABLE_BASE}down.asp?sqlstr={code}&type=teacher&class=week&weekno={target_weekno}&selArrange=L&selWindow=Left&yt={yt_val}"
-            page.goto(url, wait_until="domcontentloaded", timeout=15000)
-            page.wait_for_timeout(900)
+            # 1. 優先抓取「當週課表」（含調代課異動）
+            week_url = f"{CLASSTABLE_BASE}down.asp?sqlstr={code}&type=teacher&class=week&weekno={target_weekno}&selArrange=L&selWindow=Left&yt={yt_val}"
+            page.goto(week_url, wait_until="domcontentloaded", timeout=15000)
+            page.wait_for_timeout(800)
 
-            tbl_html = page.content()
-            if "連線已中斷" in tbl_html:
+            if "連線已中斷" in page.content():
                 page.goto(CLASSTABLE_BASE, wait_until="domcontentloaded")
                 page.wait_for_timeout(1500)
-                page.goto(url, wait_until="domcontentloaded")
-                page.wait_for_timeout(900)
+                page.goto(week_url, wait_until="domcontentloaded")
+                page.wait_for_timeout(800)
 
-            parsed_grid = parse_teacher_page_by_geometry(page)
+            merged_grid = parse_teacher_page_by_geometry(page)
+
+            # 2. 備援機制：同時抓取「學期基本課表（class=basic）」
+            # 若當週課表該節因調課或跨組教學顯示空白，自動以基本課表補齊該節次的原班級與科目
+            basic_url = f"{CLASSTABLE_BASE}down.asp?sqlstr={code}&type=teacher&class=basic&selArrange=L&selWindow=Left&yt={yt_val}"
+            page.goto(basic_url, wait_until="domcontentloaded", timeout=15000)
+            page.wait_for_timeout(700)
+            basic_grid = parse_teacher_page_by_geometry(page)
+
+            for dow, periods in basic_grid.items():
+                merged_grid.setdefault(dow, {})
+                for p_name, course_val in periods.items():
+                    if not merged_grid[dow].get(p_name):
+                        merged_grid[dow][p_name] = course_val
 
             teacher_schedules[t_name] = {
                 "code": code,
                 "weekno": target_weekno,
-                "schedule": parsed_grid
+                "schedule": merged_grid
             }
 
     except Exception as e:
