@@ -1,8 +1,18 @@
 {
-  "last_updated": "2026-12-16 09:34:48",
+  "last_updated": "2026-12-16 09:39:38",
   "login_status": "failed",
   "current_url": "https://eip.tyc.edu.tw/tyeip/login.aspx",
-  "ocr_log": [],
-  "error_message": "Locator.wait_for: Timeout 10000ms exceeded.\nCall log:\n  - waiting for locator(\"#login1_imgCaptcha\") to be visible\n",
+  "debug_info": {
+    "http_status": 200,
+    "page_title": "桃園校園通 - 登入頁面"
+  },
+  "ocr_log": [
+    "第1次:GMKZtk",
+    "第2次:gyYE8",
+    "第3次:kmwft",
+    "第4次:tgPGeJ",
+    "第5次:p679db"
+  ],
+  "error_message": "第5次登入停留原頁 (提示: )",
   "records": []
 }
