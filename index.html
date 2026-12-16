@@ -15,10 +15,10 @@
       --cyan: #00f0ff;
       --cyan-dim: rgba(0, 240, 255, 0.12);
       --green-neon: #00ff9d;
-      --green-bg: rgba(0, 255, 157, 0.08);
-      --green-border: rgba(0, 255, 157, 0.35);
+      --green-bg: rgba(0, 255, 157, 0.05);
+      --green-border: rgba(0, 255, 157, 0.18);
       --rose-neon: #ff3b7f;
-      --rose-bg: rgba(255, 59, 127, 0.14);
+      --rose-bg: rgba(255, 59, 127, 0.15);
       --rose-border: rgba(255, 59, 127, 0.45);
       --amber-neon: #ffd000;
       --text-main: #e2e8f0;
@@ -249,13 +249,15 @@
       width: 100%;
       border-collapse: collapse;
       min-width: 980px;
+      table-layout: fixed;
     }
 
     th, td {
       border: 1px solid rgba(0, 240, 255, 0.12);
-      padding: 8px 5px;
+      padding: 6px 5px;
       text-align: center;
       vertical-align: middle;
+      height: 56px;
     }
 
     /* 上方表頭：平板車編號 */
@@ -264,7 +266,8 @@
       color: var(--cyan);
       font-weight: 700;
       font-size: 14px;
-      padding: 13px 6px;
+      padding: 12px 6px;
+      height: 48px;
       letter-spacing: 0.5px;
       border-bottom: 2px solid rgba(0, 240, 255, 0.35);
       white-space: nowrap;
@@ -275,7 +278,7 @@
       position: sticky;
       left: 0;
       z-index: 2;
-      min-width: 88px;
+      width: 88px;
       background: #09152b;
       border-right: 2px solid rgba(0, 240, 255, 0.3);
     }
@@ -296,36 +299,36 @@
       color: #38bdf8;
     }
 
-    /* 儲存格狀態：可借用 */
-    .status-free {
-      display: inline-block;
-      padding: 5px 10px;
+    /* 空白可借用格：不顯示文字，維持等高對齊的微光空槽 */
+    .slot-empty {
+      display: block;
+      width: 100%;
+      height: 42px;
       border-radius: 6px;
-      font-size: 12px;
-      font-weight: 500;
-      color: var(--green-neon);
-      background: var(--green-bg);
-      border: 1px solid rgba(0, 255, 157, 0.22);
-      transition: all 0.15s;
+      background: rgba(0, 255, 157, 0.02);
+      border: 1px dashed rgba(0, 240, 255, 0.1);
+      transition: background 0.15s;
     }
 
-    td:hover .status-free {
-      background: rgba(0, 255, 157, 0.18);
-      box-shadow: 0 0 10px rgba(0, 255, 157, 0.25);
+    td:hover .slot-empty {
+      background: rgba(0, 255, 157, 0.08);
+      border-color: rgba(0, 255, 157, 0.25);
     }
 
     /* 儲存格狀態：已預約卡片（班級 + 課程 + 教師） */
     .booking-card {
-      display: inline-flex;
+      display: flex;
       flex-direction: column;
       align-items: center;
-      gap: 3px;
-      padding: 6px 8px;
+      justify-content: center;
+      gap: 2px;
+      width: 100%;
+      min-height: 42px;
+      padding: 4px 6px;
       border-radius: 8px;
       background: var(--rose-bg);
       border: 1px solid var(--rose-border);
       box-shadow: 0 0 10px rgba(255, 59, 127, 0.18);
-      min-width: 84px;
       transition: transform 0.15s;
     }
 
@@ -334,7 +337,7 @@
       align-items: center;
       justify-content: center;
       gap: 4px;
-      flex-wrap: wrap;
+      width: 100%;
     }
 
     .class-badge {
@@ -343,16 +346,16 @@
       font-weight: 800;
       color: #050b14;
       background: var(--cyan);
-      padding: 1px 5px;
+      padding: 1px 4px;
       border-radius: 4px;
-      letter-spacing: 0.5px;
+      letter-spacing: 0.3px;
+      flex-shrink: 0;
     }
 
     .course-name {
       font-size: 12px;
       font-weight: 700;
       color: #fbcfe8;
-      max-width: 78px;
       overflow: hidden;
       text-overflow: ellipsis;
       white-space: nowrap;
@@ -370,7 +373,7 @@
       background: rgba(255, 208, 0, 0.25) !important;
       border: 1px solid var(--amber-neon) !important;
       box-shadow: 0 0 16px rgba(255, 208, 0, 0.6) !important;
-      transform: scale(1.05);
+      transform: scale(1.04);
     }
     .booking-highlight .teacher-name {
       color: var(--amber-neon) !important;
@@ -403,7 +406,7 @@
 
     <div class="telemetry-bar">
       <div class="legend-group">
-        <span class="pill pill-free">● 可借用（待命）</span>
+        <span class="pill pill-free">□ 空白格：可借用</span>
         <span class="pill pill-busy">■ 已預約（班級・課程・教師）</span>
       </div>
       <div class="stats-readout" id="daily-summary">DATA STANDBY...</div>
@@ -421,7 +424,6 @@
 
   <script>
     let rawJson = null;
-    // structuredData[dateStr][periodStr][cartId] = "教師姓名"
     let structuredData = {};
     let allDates = [];
 
@@ -535,55 +537,32 @@
         .trim();
     }
 
-    // 智慧查詢教師課表：自動修正課表系統星期欄位偏移（如 115.12.17 落在 key "三"），並拆解班級與課程名稱
     function getTeacherCourseInfo(teacherName, dateLabel, periodName) {
       if (!rawJson || !rawJson.teacher_schedules) return null;
       const tData = rawJson.teacher_schedules[teacherName];
       if (!tData || !tData.schedule) return null;
 
-      // 從 dateLabel 取出星期幾，例如 "12/17 (四)" -> "四"
       const dowMatch = dateLabel.match(/\(([一二三四五六日])\)/);
       if (!dowMatch) return null;
       const targetDow = dowMatch[1];
 
-      // 課表系統的星期欄位可能因左右排版偏移 1 欄（例如週四日期 115.12.17 放在 "三"）
-      const dowOrder = ["日", "一", "二", "三", "四", "五", "六"];
-      const idx = dowOrder.indexOf(targetDow);
-      const prevDow = dowOrder[(idx + 6) % 7]; // 往左一欄（最常見偏移）
-      const nextDow = dowOrder[(idx + 1) % 7]; // 往右一欄
+      const dayObj = tData.schedule[targetDow];
+      if (!dayObj || !dayObj[periodName]) return null;
 
-      // 依序檢查：偏移一欄(prevDow) -> 原欄位(targetDow) -> 另一側(nextDow)
-      const candidateKeys = [prevDow, targetDow, nextDow];
-      let rawCourse = "";
-
-      for (const k of candidateKeys) {
-        const dayObj = tData.schedule[k];
-        if (dayObj && dayObj[periodName]) {
-          const val = dayObj[periodName];
-          // 排除誤抓到的節次標題或日期字串（例如 "第 / 一 / 節"、"115.12.17"、"07:55"）
-          if (!/^第\s*\/\s*[一二三四五六七八九]\s*\/\s*節$/.test(val) &&
-              !/^\d{3}\.\d{1,2}\.\d{1,2}$/.test(val) &&
-              !val.includes("︴") &&
-              !val.includes("早 / 自 / 習")) {
-            rawCourse = val;
-            break;
-          }
-        }
+      const rawCourse = dayObj[periodName];
+      if (/^第\s*\/\s*[一二三四五六七八九]\s*\/\s*節$/.test(rawCourse) ||
+          /^\d{3}\.\d{1,2}\.\d{1,2}$/.test(rawCourse) ||
+          rawCourse.includes("︴")) {
+        return null;
       }
 
-      if (!rawCourse) return null;
-
-      // 解析字串格式，例如：
-      // "英文 / (兼2) / 801" -> 課程: 英文, 班級: 801
-      // "繪出青埔力(2) / 803" -> 課程: 繪出青埔力(2), 班級: 803
-      // "東排灣七直播共學 / (代3) / 直播共學" -> 課程: 東排灣七直播共學, 班級: 直播共學
+      // 解析 "雙語家政 / 705" 或 "英文 / (兼2) / 801"
       const parts = rawCourse.split('/').map(s => s.trim()).filter(Boolean);
       if (parts.length === 0) return null;
 
       const courseName = parts[0];
       let classCode = "";
 
-      // 優先尋找 3 位數字班級代碼（如 701, 801, 914）
       for (let i = 1; i < parts.length; i++) {
         const numMatch = parts[i].match(/\b(\d{3})\b/);
         if (numMatch) {
@@ -592,7 +571,6 @@
         }
       }
 
-      // 若沒有 3 位數字（例如 "直播共學"、"操場"），則取最後一段非括號的文字
       if (!classCode && parts.length > 1) {
         const lastPart = parts[parts.length - 1];
         if (!/^\(.*\)$/.test(lastPart)) {
@@ -655,7 +633,6 @@
       const tbody = document.getElementById('matrix-body');
       const dayBookings = structuredData[selectedDate] || {};
       let bookedSlots = 0;
-      const totalSlots = TIME_SLOTS.length * carts.length;
 
       tbody.innerHTML = TIME_SLOTS.map(slot => {
         const periodBookings = dayBookings[slot.name] || {};
@@ -667,7 +644,6 @@
             const classCode = courseInfo ? courseInfo.classCode : "";
             const courseName = courseInfo ? courseInfo.courseName : "";
 
-            // 支援搜尋教師姓名、班級代碼或課程名稱
             const searchTarget = `${teacher} ${classCode} ${courseName}`;
             const isMatch = keyword && searchTarget.includes(keyword);
 
@@ -684,7 +660,6 @@
                 </td>
               `;
             } else {
-              // 若該時段無對應課表（例如晨間、午休或社團），顯示教師姓名
               return `
                 <td>
                   <div class="booking-card ${isMatch ? 'booking-highlight' : ''}">
@@ -694,7 +669,7 @@
               `;
             }
           } else {
-            return `<td><span class="status-free">可借用</span></td>`;
+            return `<td><span class="slot-empty"></span></td>`;
           }
         }).join('');
 
@@ -706,9 +681,8 @@
         `;
       }).join('');
 
-      const freeSlots = totalSlots - bookedSlots;
       document.getElementById('daily-summary').innerText = selectedDate
-        ? `📅 ${selectedDate} ｜ 已預約：${bookedSlots} 節 ｜ 可借用空車：${freeSlots} 節`
+        ? `📅 ${selectedDate} ｜ 已預約：${bookedSlots} 節`
         : 'NO DATA';
     }
 
