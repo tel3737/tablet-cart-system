@@ -1,2 +1,4 @@
 playwright
 beautifulsoup4
+ddddocr
+Pillow<10.0.0
