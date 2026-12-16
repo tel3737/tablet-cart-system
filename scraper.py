@@ -40,9 +40,10 @@ def extract_tables_from_frame(frame):
         return results;
     }""")
 
-def collect_borrowed_teachers(carts_data):
-    teachers = set()
-    date_header_re = re.compile(r'^(\d{1,2}/\d{1,2}\s*\([一二三四五六日]\))')
+def collect_teacher_booking_dates(carts_data):
+    """萃取出每位借用教師各自在哪些日期 (M, D) 有借用紀錄"""
+    teacher_dates = {}  # {"郭東林": {(12, 21), ...}}
+    date_header_re = re.compile(r'^(\d{1,2})/(\d{1,2})\s*\([一二三四五六日]\)')
     period_re = re.compile(r'^(晨間|早自習|早修|午餐|午膳|午休|第[一二三四五六七八1-8]節)')
 
     for cart in carts_data:
@@ -54,11 +55,13 @@ def collect_borrowed_teachers(carts_data):
                     trimmed = cell.strip()
                     m = date_header_re.match(trimmed)
                     if m:
+                        m_val, d_val = int(m.group(1)), int(m.group(2))
+                        date_prefix = f"{m.group(1)}/{m.group(2)}"
                         lines = [
                             re.sub(r'[\t\u00A0]+', ' ', line).strip()
                             for line in trimmed.splitlines()
                         ]
-                        lines = [l for l in lines if l and m.group(1) not in l and l != '預約']
+                        lines = [l for l in lines if l and date_prefix not in l and l != '預約']
                         for i in range(len(lines)):
                             clean_l = lines[i].replace(' ', '')
                             if period_re.match(clean_l) and len(clean_l) <= 12:
@@ -67,11 +70,11 @@ def collect_borrowed_teachers(carts_data):
                                     if not period_re.match(next_clean):
                                         t_name = re.sub(r'^預約\s*', '', lines[i + 1]).strip()
                                         if t_name and not re.search(r'第[一二三四五六七八1-8]節', t_name):
-                                            teachers.add(t_name)
-    return list(teachers)
+                                            teacher_dates.setdefault(t_name, set()).add((m_val, d_val))
+    return teacher_dates
 
 def parse_teacher_page_by_geometry(page):
-    """利用瀏覽器渲染後的真實畫面座標 (X, Y) 對齊星期欄位與節次，並過濾全形空白"""
+    """利用瀏覽器渲染後的真實畫面座標 (X, Y) 對齊星期欄位與節次"""
     raw_items = page.evaluate("""() => {
         const cells = Array.from(document.querySelectorAll('td, th'));
         const results = [];
@@ -79,7 +82,6 @@ def parse_teacher_page_by_geometry(page):
             if (el.querySelector('td, th')) continue;
             const rect = el.getBoundingClientRect();
             if (rect.width === 0 || rect.height === 0) continue;
-            // 清除全形空白 \u00A0 與多餘換行
             const text = el.innerText.replace(/\\u00A0/g, ' ').split('\\n').map(s => s.trim()).filter(Boolean).join(' / ');
             if (!text) continue;
             results.push({
@@ -103,11 +105,21 @@ def parse_teacher_page_by_geometry(page):
         if dm:
             roc_y, m_val, d_val = int(dm.group(1)), int(dm.group(2)), int(dm.group(3))
             dt = datetime(roc_y + 1911, m_val, d_val)
-            day_headers.append({"dow": dow_chars[dt.weekday()], "x": item["x"], "priority": 2})
+            day_headers.append({
+                "dow": dow_chars[dt.weekday()],
+                "md": f"{m_val}/{d_val}",
+                "x": item["x"],
+                "priority": 2
+            })
         else:
             for d_char in dow_chars:
                 if clean in [d_char, f"星期{d_char}", f"週{d_char}"]:
-                    day_headers.append({"dow": d_char, "x": item["x"], "priority": 1})
+                    day_headers.append({
+                        "dow": d_char,
+                        "md": "",
+                        "x": item["x"],
+                        "priority": 1
+                    })
 
     date_only_headers = [h for h in day_headers if h["priority"] == 2]
     if len(date_only_headers) >= 3:
@@ -133,9 +145,10 @@ def parse_teacher_page_by_geometry(page):
                 "bottom": item["bottom"]
             })
 
-    parsed_grid = {}
+    by_dow = {}
+    by_md = {}
     if not day_headers or not period_rows:
-        return parsed_grid
+        return by_dow, by_md
 
     for item in raw_items:
         txt = item["text"].replace("\u00a0", "").strip()
@@ -147,13 +160,13 @@ def parse_teacher_page_by_geometry(page):
             "︴" in txt):
             continue
 
-        best_day = None
+        best_header = None
         min_dx = 26
         for h in day_headers:
             dx = abs(item["x"] - h["x"])
             if dx < min_dx:
                 min_dx = dx
-                best_day = h["dow"]
+                best_header = h
 
         best_period = None
         for pr in period_rows:
@@ -161,14 +174,25 @@ def parse_teacher_page_by_geometry(page):
                 best_period = pr["period"]
                 break
 
-        if best_day and best_period:
-            parsed_grid.setdefault(best_day, {})[best_period] = txt
+        if best_header and best_period:
+            by_dow.setdefault(best_header["dow"], {})[best_period] = txt
+            if best_header["md"]:
+                by_md.setdefault(best_header["md"], {})[best_period] = txt
 
-    return parsed_grid
+    return by_dow, by_md
 
-def fetch_classtable_for_teachers(context, teacher_names):
+def date_in_week(md_tuple, start_md, end_md):
+    """判斷 (月, 日) 是否落在週次起訖區間內（支援跨年 12 月到 1 月）"""
+    s_m, s_d = start_md
+    e_m, e_d = end_md
+    if s_m <= e_m:
+        return (s_m, s_d) <= md_tuple <= (e_m, e_d)
+    else:
+        return md_tuple >= (s_m, s_d) or md_tuple <= (e_m, e_d)
+
+def fetch_classtable_for_teachers(context, teacher_dates):
     teacher_schedules = {}
-    if not teacher_names:
+    if not teacher_dates:
         return teacher_schedules
 
     page = context.new_page()
@@ -200,61 +224,96 @@ def fetch_classtable_for_teachers(context, teacher_names):
                 yt_val = v
                 break
 
+        # 解析所有週次選項，例如 "第17週(115.12.20～115.12.26)" -> weekno="17"
         week_options = []
+        default_weekno = "16"
         for opt in soup.find_all("option"):
             txt = opt.get_text(strip=True)
             val = opt.get("value", "").strip()
             m = re.search(r'第(\d+)週\((\d+)\.(\d+)\.(\d+)[～~](\d+)\.(\d+)\.(\d+)\)', txt)
             if m and val:
+                if opt.has_attr("selected"):
+                    default_weekno = val
                 week_options.append({
                     "weekno": val,
                     "start_md": (int(m.group(3)), int(m.group(4))),
-                    "end_md": (int(m.group(6)), int(m.group(7)))
+                    "end_md": (int(m.group(6)), int(m.group(7))),
+                    "dates": []
                 })
 
-        tz = timezone(timedelta(hours=8))
-        now = datetime.now(tz)
-        target_weekno = "16"
-        for w in week_options:
-            if w["start_md"] <= (now.month, now.day) <= w["end_md"]:
-                target_weekno = w["weekno"]
-                break
-
-        for t_name in teacher_names:
+        # 逐一為每位借車老師找出所有需要查詢的週次（例如同時包含第 16 週與第 17 週）
+        for t_name, md_set in teacher_dates.items():
             code = teacher_code_map.get(t_name)
             if not code:
                 continue
 
-            # 1. 優先抓取「當週課表」（含調代課異動）
-            week_url = f"{CLASSTABLE_BASE}down.asp?sqlstr={code}&type=teacher&class=week&weekno={target_weekno}&selArrange=L&selWindow=Left&yt={yt_val}"
-            page.goto(week_url, wait_until="domcontentloaded", timeout=15000)
-            page.wait_for_timeout(800)
+            target_weeks = set()
+            for md in md_set:
+                matched = False
+                for w in week_options:
+                    if date_in_week(md, w["start_md"], w["end_md"]):
+                        target_weeks.add(w["weekno"])
+                        matched = True
+                        break
+                if not matched:
+                    target_weeks.add(default_weekno)
 
-            if "連線已中斷" in page.content():
-                page.goto(CLASSTABLE_BASE, wait_until="domcontentloaded")
-                page.wait_for_timeout(1500)
-                page.goto(week_url, wait_until="domcontentloaded")
+            merged_by_dow = {}
+            merged_by_md = {}
+
+            # 1. 依序切換每一個需要的週次（weekno）抓取當週課表
+            for wk in sorted(target_weeks, key=lambda x: int(x) if x.isdigit() else 0):
+                week_url = f"{CLASSTABLE_BASE}down.asp?sqlstr={code}&type=teacher&class=week&weekno={wk}&selArrange=L&selWindow=Left&yt={yt_val}"
+                page.goto(week_url, wait_until="domcontentloaded", timeout=15000)
                 page.wait_for_timeout(800)
 
-            merged_grid = parse_teacher_page_by_geometry(page)
+                if "連線已中斷" in page.content():
+                    page.goto(CLASSTABLE_BASE, wait_until="domcontentloaded")
+                    page.wait_for_timeout(1500)
+                    page.goto(week_url, wait_until="domcontentloaded")
+                    page.wait_for_timeout(800)
 
-            # 2. 備援機制：同時抓取「學期基本課表（class=basic）」
-            # 若當週課表該節因調課或跨組教學顯示空白，自動以基本課表補齊該節次的原班級與科目
+                w_dow, w_md = parse_teacher_page_by_geometry(page)
+                for dow, periods in w_dow.items():
+                    merged_by_dow.setdefault(dow, {}).update(periods)
+                for md_str, periods in w_md.items():
+                    merged_by_md.setdefault(md_str, {}).update(periods)
+
+            # 2. 備援機制：同時抓取基本課表（class=basic）補齊空白節次
             basic_url = f"{CLASSTABLE_BASE}down.asp?sqlstr={code}&type=teacher&class=basic&selArrange=L&selWindow=Left&yt={yt_val}"
             page.goto(basic_url, wait_until="domcontentloaded", timeout=15000)
             page.wait_for_timeout(700)
-            basic_grid = parse_teacher_page_by_geometry(page)
+            b_dow, _ = parse_teacher_page_by_geometry(page)
 
-            for dow, periods in basic_grid.items():
-                merged_grid.setdefault(dow, {})
+            for dow, periods in b_dow.items():
+                merged_by_dow.setdefault(dow, {})
                 for p_name, course_val in periods.items():
-                    if not merged_grid[dow].get(p_name):
-                        merged_grid[dow][p_name] = course_val
+                    if not merged_by_dow[dow].get(p_name):
+                        merged_by_dow[dow][p_name] = course_val
+
+            # 將基本課表也補進對應具體日期（by_md）的空白節次中
+            dow_chars = ["一", "二", "三", "四", "五", "六", "日"]
+            for (m_val, d_val) in md_set:
+                md_str = f"{m_val}/{d_val}"
+                # 推算該月日的星期幾（以今年或明年自動判斷）
+                tz = timezone(timedelta(hours=8))
+                now = datetime.now(tz)
+                yr = now.year + 1 if (now.month == 12 and m_val == 1) else now.year
+                try:
+                    d_char = dow_chars[datetime(yr, m_val, d_val).weekday()]
+                    if d_char in b_dow:
+                        merged_by_md.setdefault(md_str, {})
+                        for p_name, course_val in b_dow[d_char].items():
+                            if not merged_by_md[md_str].get(p_name):
+                                merged_by_md[md_str][p_name] = course_val
+                except:
+                    pass
 
             teacher_schedules[t_name] = {
                 "code": code,
-                "weekno": target_weekno,
-                "schedule": merged_grid
+                "weeks": sorted(list(target_weeks)),
+                "by_date": merged_by_md,
+                "schedule": merged_by_dow
             }
 
     except Exception as e:
@@ -364,8 +423,8 @@ def fetch_eip_borrow_data():
                         "raw_tables": tables_data
                     })
 
-                borrowed_teachers = collect_borrowed_teachers(carts_data)
-                teacher_schedules = fetch_classtable_for_teachers(context, borrowed_teachers)
+                teacher_dates = collect_teacher_booking_dates(carts_data)
+                teacher_schedules = fetch_classtable_for_teachers(context, teacher_dates)
 
         except Exception as e:
             error_msg = str(e)
