@@ -1,0 +1,44 @@
+name: 同步 EIP 平板車借用資料
+
+on:
+  schedule:
+    # 每 15 分鐘自動執行一次 (UTC時間，對應台灣上班時間 07:00~17:00)
+    - cron: '*/15 23,0-9 * * 1-5'
+  # 允許在 GitHub 網頁上手動點擊按鈕立即執行
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  scrape-and-update:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: 1. 取得儲存庫程式碼
+        uses: actions/checkout@v4
+
+      - name: 2. 設定 Python 環境
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: 3. 安裝套件與瀏覽器核心
+        run: |
+          pip install -r requirements.txt
+          playwright install chromium
+
+      - name: 4. 執行爬蟲抓取借用資料
+        env:
+          EIP_USERNAME: ${{ secrets.EIP_USERNAME }}
+          EIP_PASSWORD: ${{ secrets.EIP_PASSWORD }}
+        run: |
+          python scraper.py
+
+      - name: 5. 將最新的 data.json 推送回 GitHub Pages
+        run: |
+          git config --local user.email "github-actions[bot]@users.noreply.github.com"
+          git config --local user.name "github-actions[bot]"
+          git add data.json
+          git commit -m "自動更新平板車借用資料" || exit 0
+          git push
