@@ -41,7 +41,6 @@ def extract_tables_from_frame(frame):
     }""")
 
 def collect_borrowed_teachers(carts_data):
-    """從抓到的平板車預約資料中，萃取出所有借用教師姓名（不重複）"""
     teachers = set()
     date_header_re = re.compile(r'^(\d{1,2}/\d{1,2}\s*\([一二三四五六日]\))')
     period_re = re.compile(r'^(晨間|早自習|早修|午餐|午膳|午休|第[一二三四五六七八1-8]節)$')
@@ -69,24 +68,15 @@ def collect_borrowed_teachers(carts_data):
     return list(teachers)
 
 def fetch_classtable_for_teachers(context, teacher_names):
-    """前往學校課表網站，建立 Session 並抓取指定教師的各週課表"""
     teacher_schedules = {}
-    debug_log = {
-        "borrowed_teachers": teacher_names,
-        "mapped_codes": {},
-        "weekno": "",
-        "sample_rows": []
-    }
     if not teacher_names:
-        return teacher_schedules, debug_log
+        return teacher_schedules
 
     page = context.new_page()
     try:
-        # 1. 進入課表首頁取得 ASP Session Cookie
         page.goto(CLASSTABLE_BASE, wait_until="domcontentloaded", timeout=20000)
         page.wait_for_timeout(2000)
 
-        # 收集主頁面與所有 iframe 的 HTML（因為舊式 ASP 系統常使用 frameset / iframe）
         all_html = page.content()
         for f in page.frames:
             try:
@@ -96,17 +86,14 @@ def fetch_classtable_for_teachers(context, teacher_names):
 
         soup = BeautifulSoup(all_html, "html.parser")
 
-        # 建立「教師姓名 -> 代碼」對照表（例如 "陳令家" -> "076"）
         teacher_code_map = {}
         for opt in soup.find_all("option"):
             txt = opt.get_text(strip=True)
             val = opt.get("value", "").strip()
             if "｜" in txt and val:
                 parts = txt.split("｜", 1)
-                name = parts[1].strip()
-                teacher_code_map[name] = val
+                teacher_code_map[parts[1].strip()] = val
 
-        # 取得目前學年度學期（預設 115,1）
         yt_val = "115,1"
         for opt in soup.find_all("option", selected=True):
             v = opt.get("value", "").strip()
@@ -114,7 +101,6 @@ def fetch_classtable_for_teachers(context, teacher_names):
                 yt_val = v
                 break
 
-        # 解析所有週次與日期範圍，例如 "第16週(115.12.13～115.12.19)" -> weekno="16"
         week_options = []
         for opt in soup.find_all("option"):
             txt = opt.get_text(strip=True)
@@ -131,50 +117,49 @@ def fetch_classtable_for_teachers(context, teacher_names):
         now = datetime.now(tz)
         target_weekno = "16"
         for w in week_options:
-            s_m, s_d = w["start_md"]
-            e_m, e_d = w["end_md"]
-            if (s_m, s_d) <= (now.month, now.day) <= (e_m, e_d):
+            if w["start_md"] <= (now.month, now.day) <= w["end_md"]:
                 target_weekno = w["weekno"]
                 break
 
-        debug_log["weekno"] = target_weekno
-
-        # 2. 逐一抓取有借用平板車的老師課表
         for t_name in teacher_names:
             code = teacher_code_map.get(t_name)
             if not code:
                 continue
-            debug_log["mapped_codes"][t_name] = code
 
-            url = f"{CLASSTABLE_BASE}down.asp?sqlstr={code}&type=teacher&class=week&weekno={target_weekno}&selArrange=L&selWindow=Left&yt={yt_val}"
+            # 關鍵修正：將 selArrange=L 改為 selArrange=R（由左至右正常排列）
+            url = f"{CLASSTABLE_BASE}down.asp?sqlstr={code}&type=teacher&class=week&weekno={target_weekno}&selArrange=R&selWindow=Left&yt={yt_val}"
             page.goto(url, wait_until="domcontentloaded", timeout=15000)
-            page.wait_for_timeout(1000)
+            page.wait_for_timeout(900)
 
             tbl_html = page.content()
             if "連線已中斷" in tbl_html:
                 page.goto(CLASSTABLE_BASE, wait_until="domcontentloaded")
                 page.wait_for_timeout(1500)
                 page.goto(url, wait_until="domcontentloaded")
-                page.wait_for_timeout(1000)
+                page.wait_for_timeout(900)
                 tbl_html = page.content()
 
             t_soup = BeautifulSoup(tbl_html, "html.parser")
             parsed_grid = {}
 
-            for table in t_soup.find_all("table"):
+            # 找出最內層的主課表（不包含巢狀子 table 的表格）
+            candidate_tables = [t for t in t_soup.find_all("table") if len(t.find_all("table")) == 0]
+            if not candidate_tables:
+                candidate_tables = t_soup.find_all("table")
+
+            for table in candidate_tables:
                 rows = table.find_all("tr")
                 if len(rows) < 5:
                     continue
 
-                # 尋找包含「一、二、三、四、五」的表頭列（可能在任何一列，不一定是第 0 列）
                 header_row_idx = -1
                 day_col_map = {}
                 for r_idx, r in enumerate(rows):
-                    cells_txt = [c.get_text(" ", strip=True) for c in r.find_all(["th", "td"])]
+                    cells_txt = [re.sub(r'\s+', '', c.get_text()) for c in r.find_all(["th", "td"])]
                     temp_map = {}
                     for c_idx, h_txt in enumerate(cells_txt):
                         for d_char in ["一", "二", "三", "四", "五", "六", "日"]:
-                            if (h_txt == d_char or f"星期{d_char}" in h_txt or f"週{d_char}" in h_txt) and len(h_txt) <= 5:
+                            if h_txt in [d_char, f"星期{d_char}", f"週{d_char}"]:
                                 temp_map[c_idx] = d_char
                     if len(temp_map) >= 5:
                         header_row_idx = r_idx
@@ -186,12 +171,17 @@ def fetch_classtable_for_teachers(context, teacher_names):
                         cells = [c.get_text(" / ", strip=True) for c in r.find_all(["th", "td"])]
                         if not cells:
                             continue
-                        row_label = "".join(cells[:2])
-                        p_match = re.search(r'(晨間|早自習|午餐|午休|第?[一二三四五六七八1-8]節?)', row_label)
+
+                        # 從非星期欄位的儲存格中尋找節次名稱（不論節次欄在最左或最右都能精準抓到）
+                        non_day_text = "".join(
+                            re.sub(r'\s+', '', cells[i])
+                            for i in range(len(cells))
+                            if i not in day_col_map
+                        )
+                        p_match = re.search(r'(晨間|早自習|午餐|午休|第[一二三四五六七八1-8]節)', non_day_text)
                         if p_match:
                             raw_p = p_match.group(1)
                             num_map = {'1':'一','2':'二','3':'三','4':'四','5':'五','6':'六','7':'七','8':'八'}
-                            # 標準化為「第一節」～「第八節」
                             if raw_p in ["晨間", "早自習"]:
                                 p_std = "晨間"
                             elif raw_p in ["午餐", "午休"]:
@@ -204,15 +194,10 @@ def fetch_classtable_for_teachers(context, teacher_names):
                             for col_idx, d_char in day_col_map.items():
                                 if col_idx < len(cells):
                                     course_info = re.sub(r'\s+', ' ', cells[col_idx]).strip()
-                                    if course_info and course_info != p_std and course_info != "/":
+                                    if course_info and course_info != "/":
                                         parsed_grid.setdefault(d_char, {})[p_std] = course_info
                     if parsed_grid:
                         break
-
-            # 若還是沒解析出來，存下前 8 列文字方便一眼看出課表結構
-            if not parsed_grid and not debug_log["sample_rows"]:
-                for r in t_soup.find_all("tr")[:10]:
-                    debug_log["sample_rows"].append([c.get_text(" ", strip=True) for c in r.find_all(["th", "td"])])
 
             teacher_schedules[t_name] = {
                 "code": code,
@@ -221,16 +206,15 @@ def fetch_classtable_for_teachers(context, teacher_names):
             }
 
     except Exception as e:
-        debug_log["error"] = str(e)
+        print("抓取課表錯誤:", e)
     finally:
         page.close()
 
-    return teacher_schedules, debug_log
+    return teacher_schedules
 
 def fetch_eip_borrow_data():
     carts_data = []
     teacher_schedules = {}
-    classtable_debug = {}
     error_msg = ""
     login_success = False
     ocr_tried = []
@@ -329,7 +313,7 @@ def fetch_eip_borrow_data():
                     })
 
                 borrowed_teachers = collect_borrowed_teachers(carts_data)
-                teacher_schedules, classtable_debug = fetch_classtable_for_teachers(context, borrowed_teachers)
+                teacher_schedules = fetch_classtable_for_teachers(context, borrowed_teachers)
 
         except Exception as e:
             error_msg = str(e)
@@ -343,7 +327,6 @@ def fetch_eip_borrow_data():
             "login_status": "success" if login_success else "failed",
             "ocr_log": ocr_tried,
             "error_message": error_msg,
-            "classtable_debug": classtable_debug,
             "teacher_schedules": teacher_schedules,
             "carts": carts_data
         }
