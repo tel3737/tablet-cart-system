@@ -80,6 +80,8 @@
     button.nav-btn:hover { background: #cbd5e1; }
     .legend {
       display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
       gap: 16px;
       font-size: 13px;
       margin-bottom: 12px;
@@ -91,6 +93,7 @@
       border-radius: 6px;
       font-weight: bold;
       font-size: 13px;
+      margin-right: 6px;
     }
     .badge-free { background: var(--free-bg); color: var(--free-text); border: 1px solid var(--free-border); }
     .badge-busy { background: var(--busy-bg); color: var(--busy-text); border: 1px solid var(--busy-border); }
@@ -104,11 +107,11 @@
     table {
       width: 100%;
       border-collapse: collapse;
-      min-width: 820px;
+      min-width: 850px;
     }
     th, td {
       border: 1px solid #e2e8f0;
-      padding: 10px 8px;
+      padding: 11px 8px;
       text-align: center;
       vertical-align: middle;
     }
@@ -122,7 +125,7 @@
     th.cart-col {
       text-align: left;
       padding-left: 14px;
-      min-width: 175px;
+      min-width: 185px;
       position: sticky;
       left: 0;
       z-index: 2;
@@ -155,21 +158,11 @@
       background: #fef9c3 !important;
       color: #854d0e !important;
     }
-    details {
-      margin-top: 24px;
-      background: white;
-      padding: 12px 16px;
-      border-radius: 8px;
-      font-size: 13px;
+    .summary-bar {
+      margin-top: 14px;
+      font-size: 14px;
       color: #475569;
-    }
-    summary { cursor: pointer; font-weight: bold; }
-    pre {
-      background: #f8fafc;
-      padding: 10px;
-      border-radius: 6px;
-      overflow-x: auto;
-      max-height: 300px;
+      text-align: right;
     }
   </style>
 </head>
@@ -185,15 +178,17 @@
       <button class="nav-btn" onclick="shiftDate(-1)" title="前一天">◀ 前一日</button>
       <select id="date-select" onchange="renderMatrix()"></select>
       <button class="nav-btn" onclick="shiftDate(1)" title="後一天">後一日 ▶</button>
-      <input type="text" id="teacher-search" placeholder="搜尋教師姓名..." oninput="renderMatrix()" style="width: 140px;">
+      <input type="text" id="teacher-search" placeholder="搜尋教師姓名..." oninput="renderMatrix()" style="width: 145px;">
       <button onclick="loadData()">🔄 立即更新</button>
     </div>
   </div>
 
   <div class="legend">
-    <span>圖例說明：</span>
-    <span class="badge badge-free">可借用（空車）</span>
-    <span class="badge badge-busy">已預約（顯示借用教師）</span>
+    <div>
+      <span class="badge badge-free">可借用（空車）</span>
+      <span class="badge badge-busy">已預約（顯示借用教師）</span>
+    </div>
+    <div id="daily-summary" style="font-weight: bold; color: #1e3a8a;"></div>
   </div>
 
   <div class="table-wrapper">
@@ -205,18 +200,13 @@
     </table>
   </div>
 
-  <details>
-    <summary>檢視原始抓取資料（除錯用）</summary>
-    <pre id="raw-debug"></pre>
-  </details>
-
   <script>
     let rawJson = null;
     // structuredData[dateStr][cartId][periodStr] = "教師姓名"
     let structuredData = {};
     let allDates = [];
-    const DEFAULT_PERIODS = ["早自習", "第一節", "第二節", "第三節", "第四節", "午休", "第五節", "第六節", "第七節", "第八節"];
-    let activePeriods = [];
+    const STANDARD_PERIODS = ["早自習", "第一節", "第二節", "第三節", "第四節", "午休", "第五節", "第六節", "第七節", "第八節"];
+    let displayPeriods = ["第一節", "第二節", "第三節", "第四節", "第五節", "第六節", "第七節", "第八節"];
 
     async function loadData() {
       try {
@@ -225,9 +215,8 @@
 
         document.getElementById('sync-status').innerText =
           `最後同步時間：${rawJson.last_updated} ｜ 連線狀態：${rawJson.login_status === 'success' ? '✅ 正常' : '⚠️ 異常'}`;
-        document.getElementById('raw-debug').innerText = JSON.stringify(rawJson.carts, null, 2);
 
-        parseAllCarts(rawJson.carts || []);
+        parseEipCarts(rawJson.carts || []);
         initDateDropdown();
         renderMatrix();
       } catch (e) {
@@ -235,111 +224,87 @@
       }
     }
 
-    // 智慧解析器：相容「週課表矩陣」與「日期條列式」兩種表格結構
-    function parseAllCarts(carts) {
+    // 專為 EIP 週行事曆格式設計的解析器
+    // 目標格式："12/17 (四) 預約\n\n第一節\n\t陳令家\n\n\t\n\n第三節\n\t徐嘉鎂..."
+    function parseEipCarts(carts) {
       structuredData = {};
       const dateSet = new Set();
-      const periodSet = new Set();
+      const extraPeriods = new Set();
 
-      // 日期正規表達式，例如 12/16 或 12/16 (三) 或 2026/12/16
-      const dateRegex = /(\d{1,2}\/\d{1,2}(?:\s*\([一二三四五六日]\))?)/;
+      // 比對日期開頭，例如 "12/17 (四)"
+      const dateHeaderRegex = /^(\d{1,2}\/\d{1,2}\s*\([一二三四五六日]\))/;
 
       carts.forEach(cart => {
         const cId = cart.cart_id;
-        if (!cart.raw_tables || cart.raw_tables.length === 0) return;
+        if (!cart.raw_tables) return;
 
-        // 挑選包含最多「節」字的表格作為主資料表
-        let bestTable = cart.raw_tables[0];
-        let maxScore = -1;
+        // 走訪所有抓取到的儲存格文字
         cart.raw_tables.forEach(tbl => {
-          const str = JSON.stringify(tbl);
-          const score = (str.match(/節/g) || []).length;
-          if (score > maxScore) {
-            maxScore = score;
-            bestTable = tbl;
-          }
-        });
+          tbl.forEach(row => {
+            row.forEach(cellText => {
+              if (!cellText) return;
+              const trimmed = cellText.trim();
+              const dateMatch = trimmed.match(dateHeaderRegex);
 
-        // 情況 A：第一列（標題列）包含多個日期（橫向日期矩陣）
-        const headerRow = bestTable[0] || [];
-        const colDateMap = {};
-        headerRow.forEach((cell, colIdx) => {
-          const m = cell.match(dateRegex);
-          if (m) {
-            colDateMap[colIdx] = m[1].replace(/\s+/g, ' ').trim();
-            dateSet.add(colDateMap[colIdx]);
-          }
-        });
+              // 找到包含「月/日 (星期)」的儲存格
+              if (dateMatch) {
+                const dateLabel = dateMatch[1].replace(/\s+/g, ' ').trim();
+                dateSet.add(dateLabel);
 
-        if (Object.keys(colDateMap).length > 0) {
-          // 橫向日期矩陣解析
-          for (let r = 1; r < bestTable.length; r++) {
-            const row = bestTable[r];
-            const periodName = normalizePeriod(row[0] || '');
-            if (!periodName) continue;
-            periodSet.add(periodName);
+                // 將該儲存格依換行切開，並過濾掉空白與「預約」字樣
+                const lines = trimmed
+                  .split(/\r?\n/)
+                  .map(line => line.replace(/[\t\u00A0]+/g, ' ').trim())
+                  .filter(line => line !== '' && !line.includes(dateMatch[1]) && line !== '預約');
 
-            Object.entries(colDateMap).forEach(([colIdx, dStr]) => {
-              const cellVal = (row[colIdx] || '').trim();
-              if (cellVal && cellVal !== '-' && cellVal !== '無' && !cellVal.includes('可預約')) {
-                setBooking(dStr, cId, periodName, cleanTeacherName(cellVal));
+                // 依序配對「節次」與下一行的「教師姓名」
+                for (let i = 0; i < lines.length; i++) {
+                  const pName = normalizePeriod(lines[i]);
+                  if (pName) {
+                    // 確認下一行不是另一個節次，即為借用教師姓名
+                    if (i + 1 < lines.length && !normalizePeriod(lines[i + 1])) {
+                      const teacherName = lines[i + 1].replace(/^預約\s*/, '').trim();
+                      if (teacherName) {
+                        setBooking(dateLabel, cId, pName, teacherName);
+                        if (pName === '早自習' || pName === '午休') {
+                          extraPeriods.add(pName);
+                        }
+                        i++; // 跳過已讀取的教師姓名行
+                      }
+                    }
+                  }
+                }
               }
             });
-          }
-        } else {
-          // 情況 B：直向條列式（例如某列出現 "12/16 (三) 預約"，接著列出 "第一節 | 連崇盟"）
-          let currentDate = null;
-          bestTable.forEach(row => {
-            const joined = row.join(' ');
-            const m = joined.match(dateRegex);
-            if (m) {
-              currentDate = m[1].replace(/\s+/g, ' ').trim();
-              dateSet.add(currentDate);
-            }
-            if (currentDate && row.length >= 2) {
-              const pName = normalizePeriod(row[0]);
-              const teacher = cleanTeacherName(row[1]);
-              if (pName && teacher) {
-                periodSet.add(pName);
-                setBooking(currentDate, cId, pName, teacher);
-              }
-            }
           });
-        }
+        });
       });
 
-      // 整理日期排序
+      // 排序所有日期
       allDates = Array.from(dateSet).sort((a, b) => {
         const [m1, d1] = a.split(' ')[0].split('/').map(Number);
         const [m2, d2] = b.split(' ')[0].split('/').map(Number);
         return m1 !== m2 ? m1 - m2 : d1 - d2;
       });
 
-      // 如果有偵測到節次，依照標準順序排列；否則顯示預設第1~8節
-      if (periodSet.size > 0) {
-        activePeriods = DEFAULT_PERIODS.filter(p => periodSet.has(p));
-        // 若有非預設名稱的節次也一併加入
-        periodSet.forEach(p => { if (!activePeriods.includes(p)) activePeriods.push(p); });
-      } else {
-        activePeriods = ["第一節", "第二節", "第三節", "第四節", "第五節", "第六節", "第七節", "第八節"];
-      }
+      // 決定要顯示哪些節次欄位（預設一到八節，若有早自習或午休預約則自動加入）
+      displayPeriods = STANDARD_PERIODS.filter(p => {
+        if (p === '早自習' || p === '午休') return extraPeriods.has(p);
+        return true;
+      });
     }
 
     function normalizePeriod(raw) {
       const s = raw.replace(/\s+/g, '');
-      if (s.includes('早')) return '早自習';
-      if (s.includes('午')) return '午休';
-      const map = {'1':'第一節','一':'第一節','2':'第二節','二':'第二節','3':'第三節','三':'第三節',
-                   '4':'第四節','四':'第四節','5':'第五節','五':'第五節','6':'第六節','六':'第六節',
-                   '7':'第七節','七':'第七節','8':'第八節','八':'第八節'};
-      for (const [k, v] of Object.entries(map)) {
-        if (s.includes(k)) return v;
+      if (s === '早自習' || s === '早修') return '早自習';
+      if (s === '午休') return '午休';
+      const match = s.match(/^第([一二三四五六七八1-8])節$/);
+      if (match) {
+        const numMap = {'1':'一','2':'二','3':'三','4':'四','5':'五','6':'六','7':'七','8':'八'};
+        const ch = numMap[match[1]] || match[1];
+        return `第${ch}節`;
       }
       return '';
-    }
-
-    function cleanTeacherName(raw) {
-      return raw.replace(/預約|已借用|教師[:：]?/g, '').replace(/\n+/g, ' ').trim();
     }
 
     function setBooking(dateStr, cartId, period, teacher) {
@@ -357,13 +322,15 @@
         return;
       }
 
-      // 取得今天日期 (M/D 格式) 以便自動預設選中今天
+      // 預設自動選中「今天」
       const today = new Date();
       const todayPrefix = `${today.getMonth() + 1}/${today.getDate()}`;
       let defaultIndex = 0;
 
       allDates.forEach((d, idx) => {
-        if (d.startsWith(todayPrefix)) defaultIndex = idx;
+        if (d.startsWith(todayPrefix + ' ') || d === todayPrefix) {
+          defaultIndex = idx;
+        }
         select.innerHTML += `<option value="${d}">${d}</option>`;
       });
 
@@ -384,24 +351,24 @@
       const selectedDate = document.getElementById('date-select').value;
       const keyword = document.getElementById('teacher-search').value.trim();
 
-      // 1. 建立表頭（第一欄：平板車名稱，後續欄位：各節次）
       const thead = document.getElementById('matrix-head');
       thead.innerHTML = `
         <tr>
           <th class="cart-col">平板車編號 / 名稱</th>
-          ${activePeriods.map(p => `<th>${p}</th>`).join('')}
+          ${displayPeriods.map(p => `<th>${p}</th>`).join('')}
         </tr>
       `;
 
-      // 2. 建立每一台平板車的橫列
       const tbody = document.getElementById('matrix-body');
       const dayBookings = structuredData[selectedDate] || {};
+      let totalBookedCount = 0;
 
       tbody.innerHTML = rawJson.carts.map(cart => {
         const cartBookings = dayBookings[cart.cart_id] || {};
-        const cells = activePeriods.map(period => {
+        const cells = displayPeriods.map(period => {
           const teacher = cartBookings[period];
           if (teacher) {
+            totalBookedCount++;
             const isHighlight = keyword && teacher.includes(keyword);
             return `<td class="cell-busy ${isHighlight ? 'cell-highlight' : ''}">${teacher}</td>`;
           } else {
@@ -416,6 +383,9 @@
           </tr>
         `;
       }).join('');
+
+      document.getElementById('daily-summary').innerText = 
+        selectedDate ? `📅 ${selectedDate} 全校共計 ${totalBookedCount} 節次已借出` : '';
     }
 
     loadData();
