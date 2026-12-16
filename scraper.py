@@ -22,6 +22,18 @@ TABLET_CARTS = [
     {"id": "18", "name": "平板 Surface - 2車"},
 ]
 
+OTHER_VENUES = [
+    {"id": "01", "name": "電腦教室1"},
+    {"id": "02", "name": "電腦教室2"},
+    {"id": "025", "name": "童軍教學區"},
+    {"id": "03", "name": "生物實驗室"},
+    {"id": "04", "name": "理化實驗室"},
+    {"id": "05", "name": "生活科技教室1"},
+    {"id": "06", "name": "生活科技教室2"},
+    {"id": "07", "name": "家政教室"},
+    {"id": "08", "name": "圖書館"},
+]
+
 def extract_tables_from_frame(frame):
     return frame.evaluate("""() => {
         const results = [];
@@ -40,14 +52,14 @@ def extract_tables_from_frame(frame):
         return results;
     }""")
 
-def collect_teacher_booking_dates(carts_data):
-    """萃取出每位借用教師各自在哪些日期 (M, D) 有借用紀錄"""
+def collect_teacher_booking_dates(items_data):
+    """萃取出所有平板車與專科教室中，每位借用教師各自在哪些日期 (M, D) 有借用紀錄"""
     teacher_dates = {}
     date_header_re = re.compile(r'^(\d{1,2})/(\d{1,2})\s*\([一二三四五六日]\)')
     period_re = re.compile(r'^(晨間|早自習|早修|午餐|午膳|午休|第[一二三四五六七八1-8]節)')
 
-    for cart in carts_data:
-        for tbl in cart.get("raw_tables", []):
+    for item in items_data:
+        for tbl in item.get("raw_tables", []):
             for row in tbl:
                 for cell in row:
                     if not cell:
@@ -201,7 +213,6 @@ def fetch_classtable_for_teachers(context, teacher_dates):
 
         soup = BeautifulSoup(all_html, "html.parser")
 
-        # 1. 自動建立「教師姓名 -> 代碼」對照表
         teacher_code_map = {}
         for opt in soup.find_all("option"):
             txt = opt.get_text(strip=True)
@@ -210,7 +221,6 @@ def fetch_classtable_for_teachers(context, teacher_dates):
                 parts = txt.split("｜", 1)
                 teacher_code_map[parts[1].strip()] = val
 
-        # 2. 自動偵測目前學年度學期（不寫死 115,1，永遠讀取網頁目前選中的學期）
         yt_val = ""
         for opt in soup.find_all("option", selected=True):
             v = opt.get("value", "").strip()
@@ -224,7 +234,6 @@ def fetch_classtable_for_teachers(context, teacher_dates):
                     yt_val = v
                     break
 
-        # 3. 自動取得下拉選單中所有的週別選項清單，並找出「這週」所在位置，自動取「這週、下週、下下週」
         week_list = []
         current_week_idx = -1
         tz = timezone(timedelta(hours=8))
@@ -236,7 +245,6 @@ def fetch_classtable_for_teachers(context, teacher_dates):
             if val and val.isdigit() and ("週" in txt):
                 idx = len(week_list)
                 week_list.append({"val": val, "txt": txt})
-                # 優先檢查日期區間是否包含今天
                 m = re.search(r'(\d{2,4})[\./-](\d{1,2})[\./-](\d{1,2})\s*[～~至-]\s*(\d{2,4})[\./-](\d{1,2})[\./-](\d{1,2})', txt)
                 if m:
                     s_m, s_d = int(m.group(2)), int(m.group(3))
@@ -247,27 +255,22 @@ def fetch_classtable_for_teachers(context, teacher_dates):
                 elif opt.has_attr("selected") and current_week_idx == -1:
                     current_week_idx = idx
 
-        # 組合「這週、下週、下下週」的 weekno 列表
         if current_week_idx != -1 and len(week_list) > 0:
             target_weeks = [
                 week_list[i]["val"]
                 for i in range(current_week_idx, min(current_week_idx + 3, len(week_list)))
             ]
         elif len(week_list) > 0:
-            # 若找不到 selected，取選單中最後 3 週
             target_weeks = [w["val"] for w in week_list[:3]]
         else:
-            # 最後保底：依今天是該學期第幾週動態推算
             target_weeks = ["1", "2", "3"]
 
-        # 4. 針對每位借車老師抓取這 3 週課表，並全部以「具體日期 M/D」儲存
         for t_name, md_set in teacher_dates.items():
             code = teacher_code_map.get(t_name)
             if not code:
                 continue
 
             merged_by_md = {}
-            all_dates_in_3_weeks = {}  # {"12/21": "一", ...}
 
             for wk in target_weeks:
                 week_url = f"{CLASSTABLE_BASE}down.asp?sqlstr={code}&type=teacher&class=week&weekno={wk}&selArrange=L&selWindow=Left&yt={yt_val}"
@@ -284,7 +287,6 @@ def fetch_classtable_for_teachers(context, teacher_dates):
                 for md_str, periods in w_md.items():
                     merged_by_md.setdefault(md_str, {}).update(periods)
 
-            # 同時抓取基本課表，若這 3 週的某一天某一節無異動但顯示空白，以基本課表自動補齊該日期
             basic_url = f"{CLASSTABLE_BASE}down.asp?sqlstr={code}&type=teacher&class=basic&selArrange=L&selWindow=Left&yt={yt_val}"
             page.goto(basic_url, wait_until="domcontentloaded", timeout=15000)
             page.wait_for_timeout(650)
@@ -321,6 +323,7 @@ def fetch_classtable_for_teachers(context, teacher_dates):
 
 def fetch_eip_borrow_data():
     carts_data = []
+    venues_data = []
     teacher_schedules = {}
     error_msg = ""
     login_success = False
@@ -397,6 +400,7 @@ def fetch_eip_borrow_data():
                 if not target_frame:
                     raise Exception("找不到 #ddlRoomList 下拉選單")
 
+                # 1. 抓取平板車
                 for cart in TABLET_CARTS:
                     tables_data = []
                     for retry in range(2):
@@ -419,7 +423,32 @@ def fetch_eip_borrow_data():
                         "raw_tables": tables_data
                     })
 
-                teacher_dates = collect_teacher_booking_dates(carts_data)
+                # 2. 抓取 9 間專科教室
+                for venue in OTHER_VENUES:
+                    tables_data = []
+                    for retry in range(2):
+                        target_frame.locator('#ddlRoomList').select_option(value=venue["id"])
+                        page.wait_for_timeout(500)
+                        target_frame.locator('#lnkSearch').click()
+                        try:
+                            page.wait_for_load_state("networkidle", timeout=10000)
+                        except:
+                            pass
+                        page.wait_for_timeout(2500)
+
+                        tables_data = extract_tables_from_frame(target_frame)
+                        if len(tables_data) > 0:
+                            break
+
+                    venues_data.append({
+                        "cart_id": venue["id"],
+                        "cart_name": venue["name"],
+                        "raw_tables": tables_data
+                    })
+
+                # 3. 合併「平板車 + 專科教室」所有借用老師與日期，一次抓取課表
+                all_items = carts_data + venues_data
+                teacher_dates = collect_teacher_booking_dates(all_items)
                 teacher_schedules = fetch_classtable_for_teachers(context, teacher_dates)
 
         except Exception as e:
@@ -435,7 +464,8 @@ def fetch_eip_borrow_data():
             "ocr_log": ocr_tried,
             "error_message": error_msg,
             "teacher_schedules": teacher_schedules,
-            "carts": carts_data
+            "carts": carts_data,
+            "venues": venues_data
         }
 
         browser.close()
