@@ -489,7 +489,11 @@
                   if (pName) {
                     if (i + 1 < lines.length && !normalizePeriod(lines[i + 1])) {
                       const teacherName = lines[i + 1].replace(/^預約\s*/, '').trim();
-                      if (teacherName) {
+                      // 嚴格防呆：若內容包含「第X節」、「晨間」、「午餐」、「午休」或日期格式，代表並非有效教師姓名，直接跳過
+                      if (teacherName &&
+                          !normalizePeriod(teacherName) &&
+                          !/第[一二三四五六七八1-8]節/.test(teacherName) &&
+                          !/^\d{1,2}\/\d{1,2}/.test(teacherName)) {
                         setBooking(dateLabel, pName, cId, teacherName);
                         i++;
                       }
@@ -509,11 +513,12 @@
       });
     }
 
+    // 嚴格比對時段名稱（必須整行完整符合，避免誤判）
     function normalizePeriod(raw) {
       const s = raw.replace(/\s+/g, '');
-      if (s.includes('晨') || s.includes('早')) return '晨間';
-      if (s.includes('午餐') || s.includes('午膳')) return '午餐';
-      if (s.includes('午休')) return '午休';
+      if (s === '晨間' || s === '早自習' || s === '早修') return '晨間';
+      if (s === '午餐' || s === '午膳') return '午餐';
+      if (s === '午休') return '午休';
       const match = s.match(/^第([一二三四五六七八1-8])節$/);
       if (match) {
         const numMap = {'1':'一','2':'二','3':'三','4':'四','5':'五','6':'六','7':'七','8':'八'};
@@ -556,7 +561,6 @@
         return null;
       }
 
-      // 解析 "雙語家政 / 705" 或 "英文 / (兼2) / 801"
       const parts = rawCourse.split('/').map(s => s.trim()).filter(Boolean);
       if (parts.length === 0) return null;
 
