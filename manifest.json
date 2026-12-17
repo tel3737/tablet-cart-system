@@ -1,0 +1,17 @@
+{
+  "name": "青埔國中 平板車戰情中心",
+  "short_name": "平板車戰情",
+  "start_url": "./dashboard.html",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "background_color": "#050b14",
+  "theme_color": "#050b14",
+  "icons": [
+    {
+      "src": "https://cdn-icons-png.flaticon.com/512/2991/2991148.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}
