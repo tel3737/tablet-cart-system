@@ -217,7 +217,6 @@
       color: #050b14;
     }
 
-    /* 切換頁籤列 */
     .tab-bar {
       display: flex;
       flex-wrap: wrap;
@@ -328,7 +327,6 @@
       height: 92px;
     }
 
-    /* 上方與下方表頭：平板車 / 專科教室名稱 */
     thead th, tfoot th {
       background: linear-gradient(180deg, rgba(15, 35, 68, 0.95), rgba(9, 20, 42, 0.98));
       color: var(--cyan);
@@ -509,7 +507,6 @@
       </div>
     </div>
 
-    <!-- 切換頁籤：平板車 vs 專科教室 -->
     <div class="tab-bar">
       <button class="tab-btn active" id="tab-carts" onclick="switchTab('carts')">📱 平板車借用調度</button>
       <button class="tab-btn" id="tab-venues" onclick="switchTab('venues')">🏫 專科教室借用</button>
@@ -545,6 +542,82 @@
     let allDates = [];
 
     const EXCLUDED_CART_IDS = new Set(["13", "19"]);
+
+    // 依據附件《115資訊課表 - 0923.pdf》建立的電腦教室1 (01) 與電腦教室2 (02) 優先對照表
+    const FIXED_CS_SCHEDULES = {
+      "01": { // 電腦教室1
+        "一": {
+          "第一節": { classCode: "806", teacher: "卓浩揚" },
+          "第二節": { classCode: "701", teacher: "謝碧容" },
+          "第四節": { classCode: "703", teacher: "謝碧容" },
+          "第五節": { classCode: "911", teacher: "謝碧容" },
+          "第七節": { classCode: "907", teacher: "謝碧容" }
+        },
+        "二": {
+          "第一節": { classCode: "901", teacher: "謝碧容" },
+          "第二節": { classCode: "914", teacher: "謝碧容" },
+          "第三節": { classCode: "905", teacher: "謝碧容" },
+          "第五節": { classCode: "706", teacher: "卓浩揚" },
+          "第六節": { classCode: "912", teacher: "謝碧容" },
+          "第七節": { classCode: "801", teacher: "卓浩揚" }
+        },
+        "三": {
+          "第一節": { classCode: "909", teacher: "謝碧容" },
+          "第三節": { classCode: "902", teacher: "謝碧容" },
+          "第四節": { classCode: "704", teacher: "謝碧容" },
+          "第六節": { classCode: "社團", teacher: "" },
+          "第七節": { classCode: "社團", teacher: "" }
+        },
+        "四": {
+          "第一節": { classCode: "906", teacher: "謝碧容" },
+          "第二節": { classCode: "705", teacher: "卓浩揚" },
+          "第三節": { classCode: "910", teacher: "謝碧容" },
+          "第五節": { classCode: "707", teacher: "謝碧容" }
+        },
+        "五": {
+          "第一節": { classCode: "913", teacher: "謝碧容" },
+          "第二節": { classCode: "709", teacher: "廖秀淇" },
+          "第三節": { classCode: "903", teacher: "謝碧容" },
+          "第四節": { classCode: "908", teacher: "謝碧容" },
+          "第七節": { classCode: "904", teacher: "謝碧容" }
+        }
+      },
+      "02": { // 電腦教室2
+        "一": {
+          "第一節": { classCode: "702", teacher: "廖秀淇" },
+          "第三節": { classCode: "814", teacher: "卓浩揚" },
+          "第四節": { classCode: "803", teacher: "卓浩揚" },
+          "第五節": { classCode: "804", teacher: "卓浩揚" },
+          "第六節": { classCode: "810", teacher: "卓浩揚" },
+          "第七節": { classCode: "數資九", teacher: "邱振源" }
+        },
+        "二": {
+          "第一節": { classCode: "813", teacher: "卓浩揚" },
+          "第六節": { classCode: "711", teacher: "廖秀淇" },
+          "第七節": { classCode: "712", teacher: "廖秀淇" }
+        },
+        "三": {
+          "第四節": { classCode: "811", teacher: "卓浩揚" },
+          "第六節": { classCode: "數資七", teacher: "邱振源" },
+          "第七節": { classCode: "數資七", teacher: "邱振源" }
+        },
+        "四": {
+          "第一節": { classCode: "710", teacher: "廖秀淇" },
+          "第二節": { classCode: "714", teacher: "廖秀淇" },
+          "第三節": { classCode: "708", teacher: "廖秀淇" },
+          "第四節": { classCode: "809", teacher: "卓浩揚" },
+          "第六節": { classCode: "807", teacher: "卓浩揚" },
+          "第七節": { classCode: "802", teacher: "卓浩揚" }
+        },
+        "五": {
+          "第一節": { classCode: "數資八", teacher: "邱振源" },
+          "第二節": { classCode: "812", teacher: "卓浩揚" },
+          "第三節": { classCode: "808", teacher: "卓浩揚" },
+          "第四節": { classCode: "713", teacher: "廖秀淇" },
+          "第七節": { classCode: "805", teacher: "卓浩揚" }
+        }
+      }
+    };
 
     const TIME_SLOTS = [
       { name: "晨間",   isBreak: true },
@@ -783,6 +856,8 @@
       }
 
       const selectedDate = document.getElementById('date-select').value;
+      const dowMatch = selectedDate.match(/\(([一二三四五六日])\)/);
+      const selectedDow = dowMatch ? dowMatch[1] : "";
       const keyword = document.getElementById('teacher-search').value.trim();
 
       const headerRowHtml = `
@@ -803,6 +878,38 @@
       tbody.innerHTML = TIME_SLOTS.map(slot => {
         const periodBookings = dayBookings[slot.name] || {};
         const rowCells = carts.map(cart => {
+          const cId = String(cart.cart_id);
+
+          // 1. 若為專科教室頁籤的電腦教室1 (01) 或 電腦教室2 (02)，優先查詢附件固定課表
+          let fixedEntry = null;
+          if (currentTab === 'venues' && FIXED_CS_SCHEDULES[cId] && selectedDow) {
+            const dowTable = FIXED_CS_SCHEDULES[cId][selectedDow];
+            if (dowTable && dowTable[slot.name]) {
+              fixedEntry = dowTable[slot.name];
+            }
+          }
+
+          if (fixedEntry) {
+            bookedSlots++;
+            const classCode = fixedEntry.classCode || "";
+            const teacher = fixedEntry.teacher || "";
+            const courseName = (classCode === "社團") ? "" : "資訊科技";
+
+            const searchTarget = `${teacher} ${classCode} ${courseName}`;
+            const isMatch = keyword && searchTarget.includes(keyword);
+
+            return `
+              <td>
+                <div class="booking-card ${isMatch ? 'booking-highlight' : ''}" title="[固定課表] ${classCode} ${courseName} ${teacher}">
+                  ${classCode ? `<div class="class-row">${classCode}</div>` : ''}
+                  ${courseName ? `<div class="course-row">${courseName}</div>` : ''}
+                  ${teacher ? `<div class="teacher-row">${teacher}</div>` : ''}
+                </div>
+              </td>
+            `;
+          }
+
+          // 2. 若附件固定課表沒抓到（或非電腦教室1/2），則沿用原本 EIP 借用紀錄查詢
           const teacher = periodBookings[cart.cart_id];
           if (teacher) {
             bookedSlots++;
@@ -846,3 +953,6 @@
   </script>
 </body>
 </html>
+```[cite: 1]
+
+提交（Commit）`index.html` 後，等待約 30 秒重新整理網頁（建議按 `Ctrl + F5` 清除快取），切換到 **`🏫 專科教室借用`** 頁籤即可看到電腦教室 1、2 已優先套用附件的固定資訊課表，且空白時段會自動顯示 EIP 借用紀錄。
