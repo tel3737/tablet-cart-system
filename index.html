@@ -302,11 +302,11 @@
       border-radius: 8px;
     }
 
-    .matrix-frame {
+.matrix-frame {
       background: var(--bg-panel);
       backdrop-filter: blur(14px);
       border: 1px solid var(--border-glow);
-      border-radius: 16px;
+      border-radius: 12px;
       box-shadow: 0 8px 32px rgba(0, 0, 0, 0.45);
       overflow-x: auto;
       padding: 2px;
@@ -315,26 +315,26 @@
     table {
       width: 100%;
       border-collapse: collapse;
-      min-width: 980px;
+      min-width: 580px; /* 大幅降低最小寬度，避免在雙視窗出現水平捲軸 */
       table-layout: fixed;
     }
 
     th, td {
       border: 1px solid rgba(0, 240, 255, 0.12);
-      padding: 6px 5px;
+      padding: 3px 2px;
       text-align: center;
       vertical-align: middle;
-      height: 92px;
+      height: 66px; /* 壓縮列高，讓單頁更容易看完整天 */
     }
 
     thead th, tfoot th {
       background: linear-gradient(180deg, rgba(15, 35, 68, 0.95), rgba(9, 20, 42, 0.98));
       color: var(--cyan);
       font-weight: 700;
-      font-size: 14px;
-      padding: 12px 4px;
-      height: 48px;
-      letter-spacing: 0.3px;
+      font-size: 12px;
+      padding: 8px 2px;
+      height: 36px;
+      letter-spacing: 0px;
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
@@ -348,11 +348,12 @@
       border-top: 2px solid rgba(0, 240, 255, 0.35);
     }
 
+    /* 左右時間軸欄寬大幅縮小：84px -> 52px */
     th.time-corner-left, td.time-col-left {
       position: sticky;
       left: 0;
       z-index: 2;
-      width: 84px;
+      width: 52px;
       background: #09152b;
       border-right: 2px solid rgba(0, 240, 255, 0.3);
     }
@@ -361,7 +362,7 @@
       position: sticky;
       right: 0;
       z-index: 2;
-      width: 84px;
+      width: 52px;
       background: #09152b;
       border-left: 2px solid rgba(0, 240, 255, 0.3);
     }
@@ -369,8 +370,8 @@
     td.time-col-left, td.time-col-right {
       font-weight: 700;
       color: #ffffff;
-      font-size: 14px;
-      letter-spacing: 1px;
+      font-size: 11px;
+      letter-spacing: 0px;
     }
 
     tr.break-row td {
@@ -385,8 +386,8 @@
     .slot-empty {
       display: block;
       width: 100%;
-      height: 78px;
-      border-radius: 8px;
+      height: 58px;
+      border-radius: 6px;
       background: rgba(0, 255, 157, 0.02);
       border: 1px dashed rgba(0, 240, 255, 0.1);
       transition: background 0.15s;
@@ -402,54 +403,57 @@
       flex-direction: column;
       align-items: center;
       justify-content: center;
-      gap: 4px;
+      gap: 2px;
       width: 100%;
-      min-height: 78px;
-      padding: 6px 6px;
-      border-radius: 8px;
+      min-height: 58px;
+      padding: 3px 2px;
+      border-radius: 6px;
       background: var(--rose-bg);
       border: 1px solid var(--rose-border);
-      box-shadow: 0 0 10px rgba(255, 59, 127, 0.18);
+      box-shadow: 0 0 8px rgba(255, 59, 127, 0.18);
       transition: transform 0.15s;
     }
 
+    /* 班級代號縮小：22px -> 15px，保持正體粗體獨立第一行 */
     .class-row {
       display: block;
-      width: 94%;
+      width: 96%;
       font-family: "Noto Sans TC", "Microsoft JhengHei", sans-serif;
       font-style: normal;
-      font-size: 22px;
+      font-size: 15px;
       font-weight: 900;
-      line-height: 1.25;
+      line-height: 1.15;
       color: #050b14;
       background: var(--cyan);
-      padding: 2px 6px;
-      border-radius: 6px;
-      letter-spacing: 1.5px;
-      box-shadow: 0 0 12px rgba(0, 240, 255, 0.55);
+      padding: 1px 2px;
+      border-radius: 4px;
+      letter-spacing: 0.5px;
+      box-shadow: 0 0 6px rgba(0, 240, 255, 0.45);
       margin-bottom: 1px;
     }
 
+    /* 課程名稱微調縮小：13px -> 11px */
     .course-row {
       display: block;
       width: 100%;
-      font-size: 13px;
+      font-size: 11px;
       font-weight: 700;
-      line-height: 1.25;
+      line-height: 1.2;
       color: #fbcfe8;
       overflow: hidden;
       text-overflow: ellipsis;
       white-space: nowrap;
     }
 
+    /* 教師姓名微調縮小：13px -> 11px */
     .teacher-row {
       display: block;
       width: 100%;
-      font-size: 13px;
+      font-size: 11px;
       font-weight: 700;
-      line-height: 1.25;
+      line-height: 1.2;
       color: #ffffff;
-      letter-spacing: 0.5px;
+      letter-spacing: 0px;
     }
 
     .booking-highlight {
