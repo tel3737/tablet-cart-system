@@ -304,5 +304,12 @@
       fRight.src = 'https://tel3737.github.io/ipad-battery-monitor/?t=' + new Date().getTime();
     }
   </script>
+  
+  <script>
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.register('./sw.js');
+    }
+  </script>
+  
 </body>
 </html>
