@@ -197,10 +197,12 @@ def fetch_classtable_for_teachers(context, teacher_dates):
     """全自動偵測目前學期與「這週、下週、下下週」，並以具體日期 (M/D) 儲存課表"""
     teacher_schedules = {}
     if not teacher_dates:
+        print("[除錯] teacher_dates 為空，略過抓取課表")
         return teacher_schedules
 
     page = context.new_page()
     try:
+        print(f"[除錯] 前往課表首頁: {CLASSTABLE_BASE}")
         page.goto(CLASSTABLE_BASE, wait_until="domcontentloaded", timeout=20000)
         page.wait_for_timeout(2000)
 
@@ -213,13 +215,22 @@ def fetch_classtable_for_teachers(context, teacher_dates):
 
         soup = BeautifulSoup(all_html, "html.parser")
 
+        # 1. 自動建立「教師姓名 -> 代碼」對照表（相容全形｜與半形|）
         teacher_code_map = {}
         for opt in soup.find_all("option"):
             txt = opt.get_text(strip=True)
             val = opt.get("value", "").strip()
-            if "｜" in txt and val:
+            if not val:
+                continue
+            if "｜" in txt:
                 parts = txt.split("｜", 1)
                 teacher_code_map[parts[1].strip()] = val
+            elif "|" in txt:
+                parts = txt.split("|", 1)
+                teacher_code_map[parts[1].strip()] = val
+
+        print(f"[除錯] 收集到的借用教師共 {len(teacher_dates)} 位: {list(teacher_dates.keys())}")
+        print(f"[除錯] 課表系統共解析出 {len(teacher_code_map)} 位教師代碼")
 
         yt_val = ""
         for opt in soup.find_all("option", selected=True):
@@ -265,9 +276,12 @@ def fetch_classtable_for_teachers(context, teacher_dates):
         else:
             target_weeks = ["1", "2", "3"]
 
+        print(f"[除錯] 學期 yt={yt_val}, 目標週次 target_weeks={target_weeks}")
+
         for t_name, md_set in teacher_dates.items():
             code = teacher_code_map.get(t_name)
             if not code:
+                print(f"[除錯] 找不到教師代碼: {t_name}")
                 continue
 
             merged_by_md = {}
@@ -314,8 +328,10 @@ def fetch_classtable_for_teachers(context, teacher_dates):
                 "by_date": merged_by_md
             }
 
+        print(f"[除錯] 課表抓取完成，共成功寫入 {len(teacher_schedules)} 位教師資料")
+
     except Exception as e:
-        print("抓取課表錯誤:", e)
+        print(f"[除錯] 抓取課表錯誤: {e}")
     finally:
         page.close()
 
@@ -453,6 +469,7 @@ def fetch_eip_borrow_data():
 
         except Exception as e:
             error_msg = str(e)
+            print(f"[除錯] EIP 抓取錯誤: {e}")
             page.screenshot(path="error_screen.png")
 
         tz = timezone(timedelta(hours=8))
